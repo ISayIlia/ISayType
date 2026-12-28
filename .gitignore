@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Build & Installer artifacts (publish ISayType_Setup.exe via GitHub Releases, not git)
+build/
+dist/
+Output/
+model/
+
+# Logs & local user data
+*.log
+config.json
+switcher_dictionary.json
+
+# Legacy & local test artifacts
+test_*.png
+user_prompt_extracted.txt
+WalkType.spec
+WhisperDictation.spec
+taskbar_indicator.py
+build.bat
