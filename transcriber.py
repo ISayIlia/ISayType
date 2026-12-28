@@ -128,16 +128,36 @@ def is_model_downloaded(model_name: str) -> bool:
     return False
 
 
+def _download_with_mirror_fallback(model_name: str, cache_dir: str):
+    """Downloads a faster-whisper model from Hugging Face, falling back to hf-mirror.com on 429/network errors."""
+    from faster_whisper.utils import download_model
+    try:
+        return download_model(model_name, cache_dir=cache_dir)
+    except Exception as first_err:
+        err_str = str(first_err)
+        if any(tok in err_str.lower() for tok in ("429", "too many requests", "timeout", "connection", "localentrynotfound")):
+            logger.warning("Primary Hugging Face download failed (%s); retrying via hf-mirror.com...", err_str[:120])
+            prev_ep = os.environ.get("HF_ENDPOINT")
+            try:
+                os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+                return download_model(model_name, cache_dir=cache_dir)
+            finally:
+                if prev_ep is None:
+                    os.environ.pop("HF_ENDPOINT", None)
+                else:
+                    os.environ["HF_ENDPOINT"] = prev_ep
+        raise
+
+
 def download_whisper_model(model_name: str, status_callback=None) -> tuple[bool, str]:
-    """Downloads the requested official Whisper model from Hugging Face into %LOCALAPPDATA%\WalkType\models."""
+    """Downloads the requested official Whisper model from Hugging Face (with mirror fallback) into %LOCALAPPDATA%\ISayType\models."""
     m = resolve_model_name(model_name)
     models_dir = get_models_dir()
     with _model_load_lock:
         try:
             if status_callback:
                 status_callback(f"Downloading {m}...")
-            from faster_whisper.utils import download_model
-            out_path = download_model(m, cache_dir=models_dir)
+            out_path = _download_with_mirror_fallback(m, cache_dir=models_dir)
             logger.info("Downloaded Whisper model '%s' to %s", m, out_path)
             return True, str(out_path)
         except Exception as e:
@@ -257,8 +277,12 @@ def get_model_source_and_download_root(model_name="small"):
         for entry in os.listdir(root):
             if m in entry.lower() and os.path.isdir(os.path.join(root, entry)):
                 snaps = os.path.join(root, entry, "snapshots")
-                if os.path.isdir(snaps) and os.listdir(snaps):
-                    return m, root, False
+                if os.path.isdir(snaps):
+                    for snap_name in os.listdir(snaps):
+                        snap_dir = os.path.join(snaps, snap_name)
+                        if os.path.isfile(os.path.join(snap_dir, "model.bin")):
+                            # Return exact local snapshot dir so WhisperModel loads 100% offline (zero HF 429 errors!)
+                            return snap_dir, None, False
 
     return m, isay_models, True
 
@@ -283,6 +307,14 @@ def load_speech_model(device_preference="cpu", model_name="auto", force_reload=F
 
         setup_cuda_dll_paths()
         source, download_root, need_download = get_model_source_and_download_root(req_model)
+        if need_download and download_root is not None:
+            # Pre-download with hf-mirror.com fallback on 429 before initializing WhisperModel
+            try:
+                source = _download_with_mirror_fallback(req_model, cache_dir=download_root)
+                download_root = None
+                need_download = False
+            except Exception as dl_err:
+                logger.warning("Pre-download for '%s' failed: %s", req_model, dl_err)
         _last_cuda_error = ""
 
         # Try CUDA if preferred (verify cuBLAS/cuDNN DLLs are installed first to prevent hanging!)
@@ -308,7 +340,7 @@ def load_speech_model(device_preference="cpu", model_name="auto", force_reload=F
                 for ctype in ("float16", "int8_float16", "float32"):
                     try:
                         logger.info("Attempting to load Whisper '%s' on NVIDIA CUDA (%s)...", req_model, ctype)
-                        kwargs = {"device": "cuda", "compute_type": ctype}
+                        kwargs = {"device": "cuda", "compute_type": ctype, "local_files_only": not need_download}
                         if download_root is not None:
                             kwargs["download_root"] = download_root
                         m = WhisperModel(source, **kwargs)
@@ -340,7 +372,7 @@ def load_speech_model(device_preference="cpu", model_name="auto", force_reload=F
         cpu_threads = min(8, max(2, (os.cpu_count() or 4) // 2))
         logger.info("Loading speech model '%s' on CPU (int8, %d threads): source='%s', download_root='%s'",
                     req_model, cpu_threads, source, download_root)
-        kwargs = {"device": "cpu", "compute_type": "int8", "cpu_threads": cpu_threads}
+        kwargs = {"device": "cpu", "compute_type": "int8", "cpu_threads": cpu_threads, "local_files_only": not need_download}
         if download_root is not None:
             kwargs["download_root"] = download_root
 

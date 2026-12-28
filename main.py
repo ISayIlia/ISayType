@@ -342,6 +342,8 @@ class WhisperDictationApp:
                     logger.info("Transcribed %d chars", len(text))
                     typing_mode = self.config.get("typing_mode", "paste")
                     restore_clip = self.config.get("restore_clipboard", True)
+                    if hasattr(self, "clipboard_history") and self.clipboard_history:
+                        self.clipboard_history.suppress_briefly(1.2)
                     type_text_into_target(
                         text,
                         target_hwnd=self.target_window_hwnd,

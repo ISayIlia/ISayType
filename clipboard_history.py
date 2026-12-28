@@ -411,6 +411,10 @@ class ClipboardHistoryManager:
         with self._lock:
             return [t for (t, _) in self._items]
 
+    def suppress_briefly(self, seconds: float = 1.0):
+        """Temporarily ignores WM_CLIPBOARDUPDATE (e.g. during our own dictation paste & clipboard restore)."""
+        self._suppress_until = max(self._suppress_until, time.time() + max(0.1, float(seconds)))
+
     def add_item(self, text: str):
         if not self.enabled or not text:
             return
@@ -419,7 +423,7 @@ class ClipboardHistoryManager:
             return
         now = time.time()
         with self._lock:
-            self._items = [(t, ts) for (t, ts) in self._items if t != text]
+            self._items = [(t, ts) for (t, ts) in self._items if t.strip() != cleaned]
             self._items.insert(0, (text, now))
             if len(self._items) > self.MAX_ITEMS:
                 self._items = self._items[:self.MAX_ITEMS]
