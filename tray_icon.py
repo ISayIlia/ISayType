@@ -92,8 +92,8 @@ shell32.Shell_NotifyIconW.restype = wintypes.BOOL
 class TrayIcon(threading.Thread):
     """
     Native Win32 System Tray Icon with:
-    - Single left-click: toggles widget visibility / restores it
-    - Right-click: opens native context menu (Настройки, Сбросить позицию, Скрыть/Показать, Выход)
+    - Left-click: opens native context menu (Настройки, Сбросить позицию, Скрыть/Показать, Выход)
+    - Right-click: immediately opens Settings window
     """
     def __init__(self, icon_path, tooltip, on_open_settings, on_reset_position, on_exit, on_toggle_visibility=None, is_widget_visible=None, get_theme=None):
         super().__init__(daemon=True)
@@ -137,16 +137,14 @@ class TrayIcon(threading.Thread):
 
         if msg == WM_TRAYICON:
             if lparam == WM_LBUTTONUP:
-                # Single left-click on tray icon -> Toggle widget visibility
-                if self.on_toggle_visibility:
-                    self.on_toggle_visibility()
-                elif self.on_open_settings:
-                    self.on_open_settings()
+                # Left-click on tray icon -> Show context menu (Настройки, Показать/Скрыть, Сбросить позицию, Выход)
+                self._show_tray_menu(hwnd)
                 return 0
 
             elif lparam == WM_RBUTTONUP:
-                # Right-click on tray icon -> Show context menu
-                self._show_tray_menu(hwnd)
+                # Right-click on tray icon -> Immediately open Settings window
+                if self.on_open_settings:
+                    self.on_open_settings()
                 return 0
 
         elif msg == WM_CLOSE:
