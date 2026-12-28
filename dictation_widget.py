@@ -179,7 +179,7 @@ class DictationWidget:
         self.root.configure(bg=self.TRANS_COLOR)
 
         self.WIDTH = 224
-        self.HEIGHT = 46
+        self.HEIGHT = 50
         self.pill_x1 = 4
         self.pill_y1 = 2
         self.pill_x2 = 220
@@ -189,6 +189,8 @@ class DictationWidget:
         self.pill_r = 17.0
         self._is_topmost = True
         self.is_hidden = False
+        self._excluded_for_drag = False
+        self._last_drag_glass_ts = 0.0
 
         # Position restoration
         screen_w = self.root.winfo_screenwidth()
@@ -297,11 +299,15 @@ class DictationWidget:
         )
         self._shadow_mask = sm.filter(ImageFilter.GaussianBlur(radius=3.5))
 
-        # Precalculate capsule pill mask
+        # Precalculate capsule pill masks (full-window + local for clean rounded paste)
         pm = Image.new("L", (self.WIDTH, self.HEIGHT), 0)
         d_pm = ImageDraw.Draw(pm)
-        d_pm.rounded_rectangle([self.pill_x1, self.pill_y1, self.pill_x2, self.pill_y2], radius=self.pill_r, fill=255)
+        d_pm.rounded_rectangle([self.pill_x1, self.pill_y1, self.pill_x2 - 1, self.pill_y2 - 1], radius=self.pill_r, fill=255)
         self._pill_mask = pm
+
+        lpm = Image.new("L", (self.pill_w, self.pill_h), 0)
+        ImageDraw.Draw(lpm).rounded_rectangle([0, 0, self.pill_w - 1, self.pill_h - 1], radius=self.pill_r, fill=255)
+        self._local_pill_mask = lpm
 
         # Draw initial frame
         self._update_metal_background()
@@ -330,13 +336,21 @@ class DictationWidget:
     def _capture_screen_under_widget(self, wx, wy, w, h):
         """
         Captures live screen content directly underneath the widget (open windows, icons, desktop).
-        Excludes the widget ONLY for the brief BitBlt instant so Win+Shift+S screenshots always see the widget.
+        During drag, WDA_EXCLUDEFROMCAPTURE stays active continuously so DWM never self-captures
+        the widget (zero distortion smear). At rest, toggles WDA_EXCLUDEFROMCAPTURE + DwmFlush()
+        for a clean capture and immediately restores 0 so Win+Shift+S screenshots always see it.
         """
         root_hwnd = None
+        toggled_here = False
         try:
             root_hwnd = self.get_root_hwnd()
-            if root_hwnd:
+            if root_hwnd and not self._excluded_for_drag:
                 user32.SetWindowDisplayAffinity(root_hwnd, WDA_EXCLUDEFROMCAPTURE)
+                toggled_here = True
+                try:
+                    ctypes.windll.dwmapi.DwmFlush()
+                except Exception:
+                    pass
             hdc_screen = user32.GetDC(0)
             hdc_mem = gdi32.CreateCompatibleDC(hdc_screen)
             hbm = gdi32.CreateCompatibleBitmap(hdc_screen, w, h)
@@ -365,7 +379,7 @@ class DictationWidget:
         except Exception:
             return None
         finally:
-            if root_hwnd:
+            if toggled_here and root_hwnd:
                 try:
                     user32.SetWindowDisplayAffinity(root_hwnd, 0)
                 except Exception:
@@ -419,11 +433,11 @@ class DictationWidget:
         pill_refracted = Image.fromarray(refracted, mode="RGB")
         pill_blurred = pill_refracted.filter(ImageFilter.GaussianBlur(radius=11)).convert("RGBA")
 
-        # 3. Background luminance with hysteresis (evaluates under capsule)
+        # 3. Background luminance with hysteresis (matches clipboard popup threshold 142)
         small = pill_blurred.resize((1, 1))
         r, g, b, _ = small.getpixel((0, 0))
         lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        should_be_light = (lum > 115) if self._is_glass_light_mode else (lum > 135)
+        should_be_light = (lum > 130) if self._is_glass_light_mode else (lum > 144)
         self._is_glass_light_mode = should_be_light
 
         # 4. Semi-transparent gradient tint (White Frost vs Color Tint) per Specification Part 3
@@ -439,28 +453,46 @@ class DictationWidget:
         is_white = (tr >= 245 and tg >= 245 and tb >= 245)
 
         arr_tint = np.zeros((self.pill_h, self.pill_w, 4), dtype=np.uint8)
-        arr_tint[:, :, 0] = tr
-        arr_tint[:, :, 1] = tg
-        arr_tint[:, :, 2] = tb
-
         if is_white:
-            # White frost: light bg: 60 -> 30; dark bg: 45 -> 16
             if self._is_glass_light_mode:
-                alphas = np.linspace(60, 30, self.pill_h, dtype=np.float32)
+                # Brighter translucent milky frost for high contrast with black text (matches clipboard popup)
+                arr_tint[:, :, 0] = 255
+                arr_tint[:, :, 1] = 255
+                arr_tint[:, :, 2] = 255
+                alphas = np.linspace(152, 118, self.pill_h, dtype=np.float32)
+                arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
+                pill_blurred.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
             else:
-                alphas = np.linspace(45, 16, self.pill_h, dtype=np.float32)
+                # Subtle translucent smoked dark glass for high contrast with white text (matches clipboard popup)
+                arr_tint[:, :, 0] = 10
+                arr_tint[:, :, 1] = 14
+                arr_tint[:, :, 2] = 22
+                alphas = np.linspace(108, 128, self.pill_h, dtype=np.float32)
+                arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
+                pill_blurred.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
+
+                # Delicate top glass highlight sheen to preserve liquid-glass depth
+                sheen = np.zeros((self.pill_h, self.pill_w, 4), dtype=np.uint8)
+                sheen[:, :, 0] = 255
+                sheen[:, :, 1] = 255
+                sheen[:, :, 2] = 255
+                sheen_h = max(1, int(self.pill_h * 0.32))
+                sheen[:sheen_h, :, 3] = np.linspace(28, 0, sheen_h, dtype=np.float32)[:, None].astype(np.uint8)
+                pill_blurred.alpha_composite(Image.fromarray(sheen, mode="RGBA"))
         else:
-            # Color tint: strictly 80 to 150 (31% to 58%) preserving DWM blur
-            top_a = 150 if self._is_glass_light_mode else 135
-            mid_a = 95 if self._is_glass_light_mode else 80
-            bot_a = 120 if self._is_glass_light_mode else 105
+            # Color tint preserving optical blur (matches clipboard popup)
+            arr_tint[:, :, 0] = tr
+            arr_tint[:, :, 1] = tg
+            arr_tint[:, :, 2] = tb
+            top_a = 158 if self._is_glass_light_mode else 142
+            mid_a = 108 if self._is_glass_light_mode else 96
+            bot_a = 132 if self._is_glass_light_mode else 118
             half = self.pill_h // 2
             top_half = np.linspace(top_a, mid_a, half, endpoint=False, dtype=np.float32)
             bot_half = np.linspace(mid_a, bot_a, self.pill_h - half, dtype=np.float32)
             alphas = np.concatenate([top_half, bot_half])
-
-        arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
-        pill_blurred.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
+            arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
+            pill_blurred.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
 
         # 5. Asymmetric rim highlight & specular edge (Accent) — always clean glass rim (no red border on recording)
         custom_accent = self.config.get_theme_color("liquid_glass", "accent")
@@ -498,8 +530,8 @@ class DictationWidget:
         shadow_black = Image.new("RGBA", (W, H), (0, 0, 0, 255))
         bg_with_shadow = Image.composite(shadow_black, bg_crop, self._shadow_mask)
 
-        # Paste glass pill onto bg_with_shadow
-        bg_with_shadow.paste(pill_blurred, (self.pill_x1, self.pill_y1))
+        # Paste rounded glass pill onto bg_with_shadow using local rounded mask (no square corner overwrite)
+        bg_with_shadow.paste(pill_blurred, (self.pill_x1, self.pill_y1), self._local_pill_mask)
 
         # 7. Clean binary colorkey compositing (avoids any dirty colorkey edge fringe)
         arr_bg_shadow = np.array(bg_with_shadow)
@@ -1034,6 +1066,15 @@ class DictationWidget:
             self._cached_work_area = get_work_area_for_rect(
                 self.root.winfo_x(), self.root.winfo_y(), self.WIDTH, self.HEIGHT
             )
+            if self.theme_name == "liquid_glass":
+                try:
+                    hwnd = self.get_root_hwnd()
+                    if hwnd:
+                        user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+                        self._excluded_for_drag = True
+                        ctypes.windll.dwmapi.DwmFlush()
+                except Exception:
+                    pass
         else:
             # Action area clicked -> toggle recording
             self.is_dragging = False
@@ -1067,9 +1108,12 @@ class DictationWidget:
             user32.SetWindowPos(hwnd, 0, new_x, new_y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER)
             self.root.geometry(f"+{new_x}+{new_y}")
 
-            # Dynamic real-time update during dragging!
+            # Dynamic real-time update during dragging (throttled to ~60 FPS for clean DWM capture)
             if self.theme_name == "liquid_glass":
-                self._update_glass_background(wx=new_x, wy=new_y)
+                now_t = time.perf_counter()
+                if now_t - self._last_drag_glass_ts >= 0.016:
+                    self._last_drag_glass_ts = now_t
+                    self._update_glass_background(wx=new_x, wy=new_y)
 
     def _on_mouse_up(self, event):
         if self.is_dragging:
@@ -1077,7 +1121,16 @@ class DictationWidget:
             self._cached_work_area = None
             self.config.set("widget_x", self.root.winfo_x())
             self.config.set("widget_y", self.root.winfo_y())
-            self._update_glass_background()
+            if self.theme_name == "liquid_glass":
+                self._update_glass_background()
+                if self._excluded_for_drag:
+                    self._excluded_for_drag = False
+                    try:
+                        hwnd = self.get_root_hwnd()
+                        if hwnd:
+                            user32.SetWindowDisplayAffinity(hwnd, 0)
+                    except Exception:
+                        pass
 
     def _show_context_menu(self, event):
         # Native Windows context menu: 4 items themed to match widget

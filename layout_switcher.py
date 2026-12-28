@@ -1175,6 +1175,8 @@ class LayoutSwitcher:
                             self._swallowed_vks.add(vk)
                             cm.handle_popup_key(f"num_{num}")
                             return 1
+                        # Any other key dismisses keyboard popup so user can keep typing naturally
+                        cm.dismiss_on_any_typing()
                     else:
                         if _hotkey_matches(self.hk_clipboard, mods, vk):
                             self._swallowed_vks.add(vk)
@@ -1276,12 +1278,21 @@ class LayoutSwitcher:
         return user32.CallNextHookEx(self._hook, nCode, wParam, lParam)
 
     def _mouse_callback(self, nCode, wParam, lParam):
-        if nCode >= 0 and wParam == WM_LBUTTONDOWN:
-            # User clicked elsewhere -> invalidate typed word buffer so Shift+Up / Pause never backspaces wrong text
-            with self._lock:
-                self._buffer.clear()
-                self._last_word_info = None
-                self._word_already_switched = False
+        if nCode >= 0 and wParam in (WM_LBUTTONDOWN, 0x0204):  # WM_LBUTTONDOWN or WM_RBUTTONDOWN
+            # Dismiss clipboard history popup if user clicked outside its bounds
+            cm = self.clipboard_manager
+            if cm is not None and cm._popup is not None:
+                try:
+                    pt = ctypes.cast(lParam, ctypes.POINTER(wintypes.POINT)).contents
+                    cm.dismiss_if_outside_click(pt.x, pt.y)
+                except Exception:
+                    pass
+            if wParam == WM_LBUTTONDOWN:
+                # User clicked elsewhere -> invalidate typed word buffer so Shift+Up / Pause never backspaces wrong text
+                with self._lock:
+                    self._buffer.clear()
+                    self._last_word_info = None
+                    self._word_already_switched = False
         return user32.CallNextHookEx(self._mouse_hook, nCode, wParam, lParam)
 
     def _hook_loop(self):

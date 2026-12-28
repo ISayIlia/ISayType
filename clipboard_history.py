@@ -51,6 +51,7 @@ GWL_STYLE = -16
 VK_CONTROL = 0x11
 VK_Z = 0x5A
 SRCCOPY = 0x00CC0020
+CAPTUREBLT = 0x40000000
 BI_RGB = 0
 DIB_RGB_COLORS = 0
 WDA_EXCLUDEFROMCAPTURE = 0x00000011
@@ -157,7 +158,13 @@ wtsapi32.WTSUnRegisterSessionNotification.restype = wintypes.BOOL
 
 
 def _is_focused_password_control() -> bool:
-    """Checks if the currently focused Win32 control is a password input field."""
+    """
+    Checks if the currently focused Win32 control is a password input field.
+    Only inspects ES_PASSWORD / EM_GETPASSWORDCHAR on genuine Win32 Edit/RichEdit controls,
+    because bit 0x0020 (ES_PASSWORD) has unrelated meanings on Chromium/Qt/Electron/etc.
+    (Modern apps & browsers already set ExcludeClipboardContentFromMonitorProcessing /
+    CanIncludeInClipboardHistory=0 on password copies.)
+    """
     try:
         fg = user32.GetForegroundWindow()
         if not fg:
@@ -168,6 +175,15 @@ def _is_focused_password_control() -> bool:
         if not user32.GetGUIThreadInfo(tid, ctypes.byref(gti)) or not gti.hwndFocus:
             return False
         hf = gti.hwndFocus
+        cls_buf = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(hf, cls_buf, 128)
+        cls_name = cls_buf.value.lower()
+        is_win32_edit = (
+            cls_name in ("edit", "tedit", "tmemo", "thundertextbox", "thundertr6textbox")
+            or cls_name.startswith("richedit")
+        )
+        if not is_win32_edit:
+            return False
         style = user32.GetWindowLongW(hf, GWL_STYLE)
         if style & ES_PASSWORD:
             return True
@@ -179,9 +195,19 @@ def _is_focused_password_control() -> bool:
     return False
 
 
+def _open_clipboard_with_retry(retries: int = 6, delay_s: float = 0.015) -> bool:
+    """Opens Win32 clipboard with brief retries to avoid contention right after Ctrl+C."""
+    for i in range(retries):
+        if user32.OpenClipboard(None):
+            return True
+        if i + 1 < retries:
+            time.sleep(delay_s)
+    return False
+
+
 def _is_clipboard_file_or_non_text() -> bool:
     """Returns True when the current clipboard holds files (CF_HDROP) or non-text data (images, etc.)."""
-    if not user32.OpenClipboard(None):
+    if not _open_clipboard_with_retry(retries=3, delay_s=0.01):
         return False
     try:
         if user32.IsClipboardFormatAvailable(CF_HDROP):
@@ -232,7 +258,7 @@ def _read_clipboard_text_safely(ignore_passwords: bool):
             if hwnd and get_process_name_by_hwnd(hwnd) in PASSWORD_MANAGER_PROCS:
                 return None
 
-    if not user32.OpenClipboard(None):
+    if not _open_clipboard_with_retry():
         return None
     try:
         # Never record file/folder copies from Explorer or file managers
@@ -307,6 +333,7 @@ class ClipboardHistoryManager:
         self._popup_hide_job = None
         self._popup_rows = []
         self._popup_target_hwnd = None
+        self._popup_screen_rect = None  # (x1, y1, x2, y2) for outside-click dismissal
 
         self.refresh_settings()
 
@@ -335,6 +362,14 @@ class ClipboardHistoryManager:
         if self._running:
             return
         self._running = True
+        # Seed history with current text clipboard item (if any) so the very next Ctrl+C yields 2 items
+        try:
+            if self.enabled:
+                init_txt = _read_clipboard_text_safely(self.ignore_passwords)
+                if init_txt:
+                    self.add_item(init_txt)
+        except Exception:
+            pass
         self._listener_thread = threading.Thread(target=self._listener_loop, daemon=True)
         self._listener_thread.start()
         self._schedule_expiry_check()
@@ -436,6 +471,21 @@ class ClipboardHistoryManager:
         if self._popup is not None and not self._popup_active_kb:
             self._ui(self.hide_popup)
 
+    def dismiss_on_any_typing(self):
+        if self._popup is not None:
+            self._ui(self.hide_popup)
+
+    def dismiss_if_outside_click(self, screen_x: int, screen_y: int):
+        """Immediately hides popup (both passive and Alt+V keyboard mode) when user clicks outside it."""
+        if self._popup is None:
+            return
+        rect = self._popup_screen_rect
+        if rect is not None:
+            x1, y1, x2, y2 = rect
+            if x1 <= screen_x <= x2 and y1 <= screen_y <= y2:
+                return
+        self._ui(self.hide_popup)
+
     def _listener_wnd_proc(self, hwnd, msg, wparam, lparam):
         if msg == WM_CLIPBOARDUPDATE:
             if self.enabled and time.time() >= self._suppress_until:
@@ -508,7 +558,7 @@ class ClipboardHistoryManager:
             hdc_mem = gdi32.CreateCompatibleDC(hdc_screen)
             hbmp = gdi32.CreateCompatibleBitmap(hdc_screen, w, h)
             old_bmp = gdi32.SelectObject(hdc_mem, hbmp)
-            gdi32.BitBlt(hdc_mem, 0, 0, w, h, hdc_screen, int(x), int(y), SRCCOPY)
+            gdi32.BitBlt(hdc_mem, 0, 0, w, h, hdc_screen, int(x), int(y), SRCCOPY | CAPTUREBLT)
 
             bmi = _BITMAPINFO()
             bmi.bmiHeader.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
@@ -592,10 +642,10 @@ class ClipboardHistoryManager:
 
         card_blur = Image.fromarray(refracted, mode="RGB").filter(ImageFilter.GaussianBlur(radius=11)).convert("RGBA")
 
-        # Adaptive luminance sensing
+        # Adaptive luminance sensing (same threshold as DictationWidget so both agree on the same background)
         r_m, g_m, b_m, _ = card_blur.resize((1, 1)).getpixel((0, 0))
         lum = 0.2126 * r_m + 0.7152 * g_m + 0.0722 * b_m
-        is_light = lum > 125.0
+        is_light = lum > 142.0
 
         # Frost / custom tint gradient tuned for crisp clipboard text legibility:
         # - On dark backgrounds: subtle dark smoked-glass tint so white text pops cleanly over mid-dark surfaces
@@ -743,12 +793,13 @@ class ClipboardHistoryManager:
         if self._popup is not None and self._popup.winfo_exists():
             if not self._popup_active_kb:
                 self._popup_active_kb = True
-                self._cancel_hide_timer()
                 self._popup_sel_idx = 1 if len(items) > 1 else 0
                 self._redraw_popup_canvas()
             else:
                 self._popup_sel_idx = (self._popup_sel_idx + 1) % len(items)
                 self._redraw_popup_canvas()
+            if not self._popup_hover:
+                self._reset_hide_timer(10000)
             return
 
         self.show_popup(keyboard_mode=True, replace_prev=False, target_hwnd=target_hwnd)
@@ -765,9 +816,13 @@ class ClipboardHistoryManager:
         elif action == "up":
             self._popup_sel_idx = (self._popup_sel_idx - 1) % len(items)
             self._redraw_popup_canvas()
+            if not self._popup_hover:
+                self._reset_hide_timer(10000)
         elif action == "down":
             self._popup_sel_idx = (self._popup_sel_idx + 1) % len(items)
             self._redraw_popup_canvas()
+            if not self._popup_hover:
+                self._reset_hide_timer(10000)
         elif action == "enter":
             self._pick_item(self._popup_sel_idx)
         elif action.startswith("num_"):
@@ -886,6 +941,15 @@ class ClipboardHistoryManager:
         px = int(work.left + (work.right - work.left - W) // 2)
         py = int(work.bottom - H - 56)
 
+        # Capture live background BEFORE creating the popup window so it never captures itself
+        if is_glass:
+            try:
+                photo, is_light = self._render_liquid_glass_card(px, py, W, H, pad_x, pad_top, cw, ch, rad, exclude_hwnd=None)
+                self._popup_glass_photo = photo
+                self._popup_glass_light = is_light
+            except Exception as e:
+                logger.debug("Liquid glass clipboard render fallback: %s", e)
+
         win = tk.Toplevel(self.root)
         win.overrideredirect(True)
         win.attributes("-topmost", True)
@@ -893,6 +957,7 @@ class ClipboardHistoryManager:
         win.wm_attributes("-transparentcolor", "#010101")
         win.geometry(f"{W}x{H}+{px}+{py}")
         self._popup = win
+        self._popup_screen_rect = (px, py, px + W, py + H)
 
         cv = tk.Canvas(win, width=W, height=H, bg="#010101", highlightthickness=0, bd=0, cursor="hand2")
         cv.pack(fill="both", expand=True)
@@ -900,15 +965,6 @@ class ClipboardHistoryManager:
 
         win.update_idletasks()
         apply_window_styles(win)
-
-        if is_glass:
-            try:
-                root_hwnd = user32.GetAncestor(win.winfo_id(), 2) or win.winfo_id()
-                photo, is_light = self._render_liquid_glass_card(px, py, W, H, pad_x, pad_top, cw, ch, rad, exclude_hwnd=root_hwnd)
-                self._popup_glass_photo = photo
-                self._popup_glass_light = is_light
-            except Exception as e:
-                logger.debug("Liquid glass clipboard render fallback: %s", e)
 
         def _hit_row(ey):
             for idx, ry1, ry2 in self._popup_row_bounds:
@@ -939,7 +995,9 @@ class ClipboardHistoryManager:
         except Exception:
             pass
 
-        if not keyboard_mode:
+        if keyboard_mode:
+            self._reset_hide_timer(10000)
+        else:
             self._reset_hide_timer(3600)
 
     def _on_popup_enter(self, event=None):
@@ -948,8 +1006,7 @@ class ClipboardHistoryManager:
 
     def _on_popup_leave(self, event=None):
         self._popup_hover = False
-        if not self._popup_active_kb:
-            self._reset_hide_timer(1500)
+        self._reset_hide_timer(4000 if self._popup_active_kb else 1500)
 
     def _cancel_hide_timer(self):
         if self._popup_hide_job is not None:
@@ -969,6 +1026,7 @@ class ClipboardHistoryManager:
         self._popup_rows = []
         self._popup_row_bounds = []
         self._popup_glass_photo = None
+        self._popup_screen_rect = None
         if self._popup is not None:
             try:
                 self._popup.destroy()
