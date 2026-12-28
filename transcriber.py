@@ -52,22 +52,34 @@ def _get_system_ram_gb() -> float:
     return 8.0
 
 
+_has_nvidia_gpu_cache = None
+
+
+def has_nvidia_cuda_gpu() -> bool:
+    """Returns True iff ctranslate2 detects at least one NVIDIA CUDA GPU on this PC."""
+    global _has_nvidia_gpu_cache
+    if _has_nvidia_gpu_cache is not None:
+        return _has_nvidia_gpu_cache
+    try:
+        import ctranslate2
+        _has_nvidia_gpu_cache = bool(ctranslate2.get_cuda_device_count() > 0)
+    except Exception:
+        _has_nvidia_gpu_cache = False
+    return _has_nvidia_gpu_cache
+
+
 def recommend_whisper_model() -> str:
     """
     Auto-selects the optimal Whisper model based on this PC's hardware:
     - NVIDIA CUDA GPU present -> 'large-v3-turbo' (best accuracy & fast on GPU)
-    - Strong CPU (>= 12 threads & >= 16 GB RAM) -> 'medium' (balanced speed & quality)
-    - Standard/light laptop -> 'small' (fast & light)
+    - High-core desktop CPU (>= 16 threads & >= 24 GB RAM) -> 'medium' (balanced speed & quality)
+    - Standard desktop / laptop CPU -> 'small' (fast & responsive on CPU)
     """
-    try:
-        import ctranslate2
-        if ctranslate2.get_cuda_device_count() > 0:
-            return "large-v3-turbo"
-    except Exception:
-        pass
+    if has_nvidia_cuda_gpu():
+        return "large-v3-turbo"
     cores = os.cpu_count() or 4
     ram_gb = _get_system_ram_gb()
-    if cores >= 12 and ram_gb >= 15.0:
+    if cores >= 16 and ram_gb >= 24.0:
         return "medium"
     return "small"
 

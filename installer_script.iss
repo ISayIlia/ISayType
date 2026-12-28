@@ -51,7 +51,6 @@ english.InstallingCudaMsg=Downloading and installing NVIDIA CUDA libraries...
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "autostart"; Description: "{cm:AutostartTask}"; GroupDescription: "{cm:AutostartGroup}"; Flags: unchecked
 Name: "installcuda_gpu"; Description: "{cm:CudaTask}"; GroupDescription: "{cm:CudaGroup}"; Check: NeedCudaInstallGpu
-Name: "installcuda_nogpu"; Description: "{cm:CudaTask}"; GroupDescription: "{cm:CudaGroup}"; Flags: unchecked; Check: NeedCudaInstallNoGpu
 
 [Files]
 Source: "C:\Voice widget\dist\ISayType\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -67,7 +66,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ISayType"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-cuda"; StatusMsg: "{cm:InstallingCudaMsg}"; Tasks: installcuda_gpu installcuda_nogpu; Flags: waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-cuda"; StatusMsg: "{cm:InstallingCudaMsg}"; Tasks: installcuda_gpu; Flags: waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
@@ -79,7 +78,8 @@ external 'SHChangeNotify@shell32.dll stdcall';
 
 function HasNvidiaGpu: Boolean;
 begin
-  Result := FileExists(ExpandConstant('{sys}\nvcuda.dll')) or FileExists(ExpandConstant('{syswow64}\nvcuda.dll'));
+  Result := RegKeyExists(HKEY_LOCAL_MACHINE, 'SYSTEM\CurrentControlSet\Services\nvlddmkm') and
+            (FileExists(ExpandConstant('{sys}\nvcuda.dll')) or FileExists(ExpandConstant('{syswow64}\nvcuda.dll')));
 end;
 
 function CudaAlreadyInstalled: Boolean;
@@ -91,11 +91,6 @@ end;
 function NeedCudaInstallGpu: Boolean;
 begin
   Result := HasNvidiaGpu and (not CudaAlreadyInstalled);
-end;
-
-function NeedCudaInstallNoGpu: Boolean;
-begin
-  Result := (not HasNvidiaGpu) and (not CudaAlreadyInstalled);
 end;
 
 procedure OpenUrlClick(Sender: TObject);

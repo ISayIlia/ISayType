@@ -944,10 +944,12 @@ class SettingsWindow:
 
         from transcriber import (
             WHISPER_MODELS, is_model_downloaded, download_whisper_model,
-            get_active_device_info, get_last_cuda_error, recommend_whisper_model
+            get_active_device_info, get_last_cuda_error, recommend_whisper_model,
+            has_nvidia_cuda_gpu
         )
         from cuda_installer import is_cuda_installed, install_cuda_runtime
 
+        has_nv_gpu = has_nvidia_cuda_gpu()
         rec_model = recommend_whisper_model()
         model_labels = [self._model_code_to_label(m) for m in WHISPER_MODELS]
         cur_m_code = self._model_label_to_code(self.whisper_model_var.get())
@@ -970,8 +972,11 @@ class SettingsWindow:
             text=tr("model_ready") if m_ready else tr("btn_download_model"),
             font=("Segoe UI", 8), bg=palette["btn_bg"],
             fg=palette["text_muted"] if m_ready else (palette["text_main"] if self.theme in ("silver", "light") else palette["accent"]),
+            disabledforeground=palette["text_muted"],
             activebackground=palette["btn_active"], activeforeground=palette["text_main"],
-            relief="flat", padx=10, pady=2, cursor="hand2"
+            relief="flat", padx=10, pady=2,
+            cursor="arrow" if m_ready else "hand2",
+            state="disabled" if m_ready else "normal"
         )
         btn_dl_model.pack(side="left")
 
@@ -987,23 +992,34 @@ class SettingsWindow:
         comp_right = tk.Frame(row_comp, bg=palette["card_bg"])
         comp_right.pack(side="right")
 
+        if has_nv_gpu:
+            comp_values = [tr("compute_cpu"), tr("compute_cuda")]
+        else:
+            comp_values = [tr("compute_cpu")]
+            self.compute_var.set(tr("compute_cpu"))
+
         comp_combo = ttk.Combobox(
             comp_right, textvariable=self.compute_var,
-            values=[tr("compute_cpu"), tr("compute_cuda")], state="readonly", width=20
+            values=comp_values, state="readonly", width=20
         )
-        comp_combo.pack(side="left", padx=(0, 6))
+        comp_combo.pack(side="left", padx=(0, 6) if has_nv_gpu else (0, 0))
         self._style_combobox(comp_combo, palette)
 
-        cuda_ok = is_cuda_installed()
-        btn_cuda = tk.Button(
-            comp_right,
-            text=tr("cuda_installed") if cuda_ok else tr("btn_install_cuda"),
-            font=("Segoe UI", 8), bg=palette["btn_bg"],
-            fg=palette["text_muted"] if cuda_ok else (palette["text_main"] if self.theme in ("silver", "light") else palette["accent"]),
-            activebackground=palette["btn_active"], activeforeground=palette["text_main"],
-            relief="flat", padx=10, pady=2, cursor="hand2"
-        )
-        btn_cuda.pack(side="left")
+        btn_cuda = None
+        if has_nv_gpu:
+            cuda_ok = is_cuda_installed()
+            btn_cuda = tk.Button(
+                comp_right,
+                text=tr("cuda_installed") if cuda_ok else tr("btn_install_cuda"),
+                font=("Segoe UI", 8), bg=palette["btn_bg"],
+                fg=palette["text_muted"] if cuda_ok else (palette["text_main"] if self.theme in ("silver", "light") else palette["accent"]),
+                disabledforeground=palette["text_muted"],
+                activebackground=palette["btn_active"], activeforeground=palette["text_main"],
+                relief="flat", padx=10, pady=2,
+                cursor="arrow" if cuda_ok else "hand2",
+                state="disabled" if cuda_ok else "normal"
+            )
+            btn_cuda.pack(side="left")
 
         dl_status_lbl = tk.Label(
             card_hw, text=tr("lbl_active_status", status=get_active_device_info()),
@@ -1019,12 +1035,16 @@ class SettingsWindow:
                 btn_dl_model.configure(
                     text=tr("model_ready") if ready else tr("btn_download_model"),
                     fg=palette["text_muted"] if ready else (palette["text_main"] if self.theme in ("silver", "light") else palette["accent"]),
-                    state="normal"
+                    state="disabled" if ready else "normal",
+                    cursor="arrow" if ready else "hand2"
                 )
 
         def _on_download_model():
             m = self._model_label_to_code(self.whisper_model_var.get())
-            btn_dl_model.configure(text="...", state="disabled")
+            if is_model_downloaded(m):
+                _refresh_model_btn()
+                return
+            btn_dl_model.configure(text="...", state="disabled", cursor="arrow")
             if dl_status_lbl.winfo_exists():
                 dl_status_lbl.configure(text=tr("model_downloading_msg", model=m), fg=palette["accent"])
             def _worker():
@@ -1032,14 +1052,23 @@ class SettingsWindow:
                 if self.window and self.window.winfo_exists():
                     def _done():
                         if btn_dl_model.winfo_exists():
-                            btn_dl_model.configure(text=tr("model_ready") if ok else "Error", state="normal")
+                            btn_dl_model.configure(
+                                text=tr("model_ready") if ok else tr("btn_download_model"),
+                                fg=palette["text_muted"] if ok else (palette["text_main"] if self.theme in ("silver", "light") else palette["accent"]),
+                                state="disabled" if ok else "normal",
+                                cursor="arrow" if ok else "hand2"
+                            )
                         if dl_status_lbl.winfo_exists():
                             dl_status_lbl.configure(text=f"{m}: {tr('model_ready')}" if ok else msg, fg=palette["text_muted"] if ok else "#FF6B6B")
                     self.window.after(0, _done)
             threading.Thread(target=_worker, daemon=True).start()
 
         def _on_install_cuda():
-            btn_cuda.configure(text="...", state="disabled")
+            if not has_nv_gpu or is_cuda_installed():
+                if btn_cuda is not None and btn_cuda.winfo_exists():
+                    btn_cuda.configure(text=tr("cuda_installed"), state="disabled", cursor="arrow", fg=palette["text_muted"])
+                return
+            btn_cuda.configure(text="...", state="disabled", cursor="arrow")
             def _prog(pct, msg):
                 if self.window and self.window.winfo_exists() and dl_status_lbl.winfo_exists():
                     self.window.after(0, lambda: dl_status_lbl.configure(text=f"{pct}% · {msg}", fg=palette["accent"]))
@@ -1051,8 +1080,13 @@ class SettingsWindow:
                         self.on_settings_changed({"compute_device": "cuda"})
                 if self.window and self.window.winfo_exists():
                     def _done():
-                        if btn_cuda.winfo_exists():
-                            btn_cuda.configure(text=tr("cuda_installed") if ok else tr("btn_install_cuda"), state="normal")
+                        if btn_cuda is not None and btn_cuda.winfo_exists():
+                            btn_cuda.configure(
+                                text=tr("cuda_installed") if ok else tr("btn_install_cuda"),
+                                fg=palette["text_muted"] if ok else (palette["text_main"] if self.theme in ("silver", "light") else palette["accent"]),
+                                state="disabled" if ok else "normal",
+                                cursor="arrow" if ok else "hand2"
+                            )
                         if dl_status_lbl.winfo_exists():
                             dl_status_lbl.configure(
                                 text=tr("cuda_installed") if ok else msg,
@@ -1063,7 +1097,8 @@ class SettingsWindow:
 
         model_combo.bind("<<ComboboxSelected>>", _refresh_model_btn)
         btn_dl_model.configure(command=_on_download_model)
-        btn_cuda.configure(command=_on_install_cuda)
+        if btn_cuda is not None:
+            btn_cuda.configure(command=_on_install_cuda)
 
     def _render_keys_tab(self, parent, palette):
         """Tab 2: All Hotkeys in one place + Layout Switcher + Clipboard History."""
@@ -1715,8 +1750,11 @@ class SettingsWindow:
             mic_val = self.mic_var.get()
             mic = "" if mic_val in (tr("mic_default"), "По умолчанию (системный)", "System default") else mic_val
 
+        from transcriber import has_nvidia_cuda_gpu
         compute = self.config.get("compute_device", "cpu")
-        if hasattr(self, "compute_var"):
+        if not has_nvidia_cuda_gpu():
+            compute = "cpu"
+        elif hasattr(self, "compute_var"):
             compute = "cpu" if "CPU" in self.compute_var.get() else "cuda"
 
         self.config.set("theme", theme)

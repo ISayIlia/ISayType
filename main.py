@@ -383,8 +383,12 @@ def run_cuda_installer_gui():
     from tkinter import ttk
     from i18n import set_ui_language, get_ui_language
     from cuda_installer import is_cuda_installed, install_cuda_runtime
+    from transcriber import has_nvidia_cuda_gpu
 
     cfg = ConfigManager()
+    if not has_nvidia_cuda_gpu():
+        cfg.set("compute_device", "cpu")
+        return
     if is_cuda_installed():
         cfg.set("compute_device", "cuda")
         return

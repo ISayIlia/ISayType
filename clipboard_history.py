@@ -597,7 +597,9 @@ class ClipboardHistoryManager:
         lum = 0.2126 * r_m + 0.7152 * g_m + 0.0722 * b_m
         is_light = lum > 125.0
 
-        # Frost / custom tint gradient (same formula as DictationWidget)
+        # Frost / custom tint gradient tuned for crisp clipboard text legibility:
+        # - On dark backgrounds: subtle dark smoked-glass tint so white text pops cleanly over mid-dark surfaces
+        # - On light backgrounds: brighter frosted white glass so black text pops cleanly over light surfaces
         custom_tint = (
             self.config.get_theme_color("liquid_glass", "widgetlight")
             if is_light else self.config.get_theme_color("liquid_glass", "widget")
@@ -606,22 +608,46 @@ class ClipboardHistoryManager:
         is_white = (tr_c >= 245 and tg_c >= 245 and tb_c >= 245)
 
         arr_tint = np.zeros((ch, cw, 4), dtype=np.uint8)
-        arr_tint[:, :, 0] = tr_c
-        arr_tint[:, :, 1] = tg_c
-        arr_tint[:, :, 2] = tb_c
         if is_white:
-            alphas = np.linspace(68 if is_light else 48, 36 if is_light else 20, ch, dtype=np.float32)
+            if is_light:
+                # Brighter translucent milky frost for high contrast with black text
+                arr_tint[:, :, 0] = 255
+                arr_tint[:, :, 1] = 255
+                arr_tint[:, :, 2] = 255
+                alphas = np.linspace(152, 118, ch, dtype=np.float32)
+                arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
+                card_blur.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
+            else:
+                # Subtle translucent smoked dark glass for high contrast with white text
+                arr_tint[:, :, 0] = 10
+                arr_tint[:, :, 1] = 14
+                arr_tint[:, :, 2] = 22
+                alphas = np.linspace(108, 128, ch, dtype=np.float32)
+                arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
+                card_blur.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
+
+                # Delicate top glass highlight sheen to preserve liquid-glass depth
+                sheen = np.zeros((ch, cw, 4), dtype=np.uint8)
+                sheen[:, :, 0] = 255
+                sheen[:, :, 1] = 255
+                sheen[:, :, 2] = 255
+                sheen_h = max(1, int(ch * 0.32))
+                sheen[:sheen_h, :, 3] = np.linspace(28, 0, sheen_h, dtype=np.float32)[:, None].astype(np.uint8)
+                card_blur.alpha_composite(Image.fromarray(sheen, mode="RGBA"))
         else:
-            top_a = 150 if is_light else 135
-            mid_a = 95 if is_light else 80
-            bot_a = 120 if is_light else 105
+            arr_tint[:, :, 0] = tr_c
+            arr_tint[:, :, 1] = tg_c
+            arr_tint[:, :, 2] = tb_c
+            top_a = 158 if is_light else 142
+            mid_a = 108 if is_light else 96
+            bot_a = 132 if is_light else 118
             half = ch // 2
             alphas = np.concatenate([
                 np.linspace(top_a, mid_a, half, endpoint=False, dtype=np.float32),
                 np.linspace(mid_a, bot_a, ch - half, dtype=np.float32),
             ])
-        arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
-        card_blur.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
+            arr_tint[:, :, 3] = alphas[:, None].astype(np.uint8)
+            card_blur.alpha_composite(Image.fromarray(arr_tint, mode="RGBA"))
 
         # Fresnel rim & asymmetric top-left specular edge stroke
         custom_acc = self.config.get_theme_color("liquid_glass", "accent")
@@ -681,13 +707,13 @@ class ClipboardHistoryManager:
                 fg = self.config.get_theme_color("liquid_glass", "text_light_bg") or "#000000"
                 return {
                     "bg": "", "border": "#000000", "fg": fg,
-                    "muted": "#2B3442", "sel_outline": "#000000", "sel_bg": "", "accent": fg,
+                    "muted": "#1F2937", "sel_outline": "#000000", "sel_bg": "", "accent": fg,
                 }
             else:
                 fg = self.config.get_theme_color("liquid_glass", "text_dark_bg") or "#FFFFFF"
                 return {
                     "bg": "", "border": "#FFFFFF", "fg": fg,
-                    "muted": "#DCE7F5", "sel_outline": "#FFFFFF", "sel_bg": "", "accent": fg,
+                    "muted": "#E2ECFA", "sel_outline": "#FFFFFF", "sel_bg": "", "accent": fg,
                 }
         elif theme in ("silver", "light"):
             return {
