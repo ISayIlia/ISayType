@@ -94,6 +94,9 @@ class ConfigManager:
             print(f"Error saving config: {e}")
 
     def get(self, key, default=None):
+        if key in self.WORD_LIST_FILES:
+            words = self.load_word_list(key)
+            return ", ".join(words)
         return self.data.get(key, default)
 
     def set(self, key, value):
@@ -218,3 +221,90 @@ class ConfigManager:
         except Exception as e:
             print(f"Autostart configuration error: {e}")
             return False
+
+    # ---------------- Editable Text-File Word Lists (Dictation Hints & Excluded Words) ----------------
+
+    WORD_LIST_FILES = {
+        "custom_vocabulary": "dictation_hints.txt",
+        "switcher_excluded_words": "excluded_words.txt",
+    }
+
+    def get_word_list_path(self, config_key: str) -> str:
+        fname = self.WORD_LIST_FILES.get(config_key, f"{config_key}.txt")
+        return os.path.join(self.config_dir, fname)
+
+    @staticmethod
+    def _parse_raw_words(raw: str) -> list[str]:
+        if not raw:
+            return []
+        out = []
+        seen = set()
+        for line in str(raw).replace(";", ",").splitlines():
+            s_line = line.strip()
+            if not s_line or s_line.startswith("#"):
+                continue
+            for part in s_line.split(","):
+                w = part.strip()
+                if w and w.lower() not in seen:
+                    seen.add(w.lower())
+                    out.append(w)
+        return out
+
+    def _write_word_list_file(self, config_key: str, words: list[str]):
+        from i18n import tr
+        path = self.get_word_list_path(config_key)
+        header_key = "wordlist_header_vocab" if config_key == "custom_vocabulary" else "wordlist_header_excl"
+        header = tr(header_key)
+        try:
+            os.makedirs(self.config_dir, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(header + "\n")
+                for w in words:
+                    f.write(w + "\n")
+        except Exception as e:
+            print(f"Error writing word list {path}: {e}")
+
+    def load_word_list(self, config_key: str) -> list[str]:
+        path = self.get_word_list_path(config_key)
+        if os.path.isfile(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    words = self._parse_raw_words(f.read())
+                self.data[config_key] = ", ".join(words)
+                return words
+            except Exception:
+                pass
+        # Migrate legacy comma-separated config string into .txt file if non-empty
+        legacy_raw = self.data.get(config_key, "")
+        words = self._parse_raw_words(legacy_raw)
+        if words:
+            self._write_word_list_file(config_key, words)
+        return words
+
+    def add_words_to_list(self, config_key: str, raw_input: str) -> tuple[int, int]:
+        """Adds comma/semicolon-separated words to the .txt list (deduplicated). Returns (added_count, total_count)."""
+        existing = self.load_word_list(config_key)
+        seen = {w.lower() for w in existing}
+        new_words = self._parse_raw_words(raw_input)
+        added = 0
+        for w in new_words:
+            if w.lower() not in seen:
+                seen.add(w.lower())
+                existing.append(w)
+                added += 1
+        if added > 0 or not os.path.isfile(self.get_word_list_path(config_key)):
+            self._write_word_list_file(config_key, existing)
+            self.data[config_key] = ", ".join(existing)
+            self.save()
+        return added, len(existing)
+
+    def open_word_list_file(self, config_key: str):
+        """Ensures the .txt word list exists and opens it in the user's default text editor."""
+        words = self.load_word_list(config_key)
+        path = self.get_word_list_path(config_key)
+        if not os.path.isfile(path):
+            self._write_word_list_file(config_key, words)
+        try:
+            os.startfile(path)
+        except Exception as e:
+            print(f"Could not open word list {path}: {e}")

@@ -167,6 +167,45 @@ STRINGS = {
     "lbl_opacity": {"ru": "Прозрачность:", "en": "Opacity:"},
     "card_colors": {"ru": "Цвета темы", "en": "Theme Colors"},
     "btn_reset_colors": {"ru": "↺ Сбросить цвета темы", "en": "↺ Reset theme colors"},
+    "color_auto": {"ru": "авто", "en": "auto"},
+
+    # Theme display names
+    "theme_dark": {"ru": "Тёмная", "en": "Dark"},
+    "theme_silver": {"ru": "Серебристая", "en": "Silver"},
+    "theme_cyber_amber": {"ru": "Cyber Amber", "en": "Cyber Amber"},
+    "theme_liquid_glass": {"ru": "Liquid Glass", "en": "Liquid Glass"},
+    "theme_metal": {"ru": "Metal (Золото)", "en": "Metal (Gold)"},
+
+    # Theme color role labels
+    "role_widget": {"ru": "Цвет фона виджета", "en": "Widget background"},
+    "role_widget_metal": {"ru": "Оттенок слитка", "en": "Metal bar tint"},
+    "role_widget_glass_dark": {"ru": "Оттенок стекла на тёмном фоне", "en": "Glass tint (dark bg)"},
+    "role_widget_glass_light": {"ru": "Оттенок стекла на светлом фоне", "en": "Glass tint (light bg)"},
+    "role_accent": {"ru": "Акцент (индикация звука и точка готовности)", "en": "Accent (audio level & ready dot)"},
+    "role_accent_glass": {"ru": "Блик и контур стекла", "en": "Glass rim & highlight"},
+    "role_text_dark_bg": {"ru": "Цвет текста на тёмном фоне", "en": "Text color (dark bg)"},
+    "role_text_light_bg": {"ru": "Цвет текста на светлом фоне", "en": "Text color (light bg)"},
+    "role_text_main": {"ru": "Цвет текста", "en": "Text color"},
+    "role_mic_head": {"ru": "Цвет головки микрофона", "en": "Mic capsule color"},
+    "role_mic_body": {"ru": "Цвет корпуса микрофона", "en": "Mic body color"},
+    "role_keycap_border": {"ru": "Обводка кнопки F8", "en": "F8 keycap border"},
+    "role_border_grip": {"ru": "Обводка виджета и точки перемещения", "en": "Widget border & drag grip"},
+
+    # Text entry right-click context menu & tag-list inputs
+    "ctx_cut": {"ru": "Вырезать", "en": "Cut"},
+    "ctx_copy": {"ru": "Копировать", "en": "Copy"},
+    "ctx_paste": {"ru": "Вставить", "en": "Paste"},
+    "ctx_select_all": {"ru": "Выделить всё", "en": "Select All"},
+    "ph_words_comma": {"ru": "Через запятую → Enter", "en": "Comma-separated → Enter"},
+    "tip_edit_list": {"ru": "Открыть и редактировать список слов", "en": "Open & edit word list"},
+    "wordlist_header_vocab": {
+        "ru": "# ISayType — Подсказки для диктовки (по одному слову или термину на строку)",
+        "en": "# ISayType — Dictation hints (one word or term per line)",
+    },
+    "wordlist_header_excl": {
+        "ru": "# ISayType — Слова-исключения для раскладки (по одному слову на строку)",
+        "en": "# ISayType — Excluded words for layout switcher (one word per line)",
+    },
 
     # Tab 5: About & Diagnostics (Variant B)
     "card_about": {"ru": "О программе", "en": "About"},

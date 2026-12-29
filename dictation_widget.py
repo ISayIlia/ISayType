@@ -229,8 +229,9 @@ class DictationWidget:
         self.rec_start_time = 0
         self.raw_volume = 0.0
         self.smooth_volume = 0.0
-        self.device_info = "Инициализация"
-        self.status_text = "Загрузка ИИ..."
+        from i18n import tr
+        self.device_info = tr("status_not_loaded")
+        self.status_text = tr("widget_loading")
 
         # Bind events
         self.canvas.bind("<Button-1>", self._on_mouse_down)

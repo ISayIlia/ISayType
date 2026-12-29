@@ -10,6 +10,39 @@ import numpy as np
 from system_integrations import apply_theme_to_window_and_menus, apply_backdrop_blur, set_window_long_ptr
 from theme_surfaces import generate_brushed_metal_image, generate_vista_aero_glass_image
 
+THEME_ORDER = ("dark", "silver", "cyber_amber", "liquid_glass", "metal")
+
+
+def get_theme_display_map() -> dict:
+    from i18n import tr
+    return {
+        "dark": tr("theme_dark"),
+        "silver": tr("theme_silver"),
+        "cyber_amber": tr("theme_cyber_amber"),
+        "liquid_glass": tr("theme_liquid_glass"),
+        "metal": tr("theme_metal"),
+    }
+
+
+def resolve_theme_code(display_val: str) -> str:
+    dmap = get_theme_display_map()
+    for code, lbl in dmap.items():
+        if lbl == display_val:
+            return code
+    low = (display_val or "").strip().lower()
+    if low in ("тёмная", "dark"):
+        return "dark"
+    if low in ("серебристая", "светлая", "silver", "light"):
+        return "silver"
+    if "cyber" in low:
+        return "cyber_amber"
+    if "glass" in low:
+        return "liquid_glass"
+    if "metal" in low:
+        return "metal"
+    return "dark"
+
+
 THEME_DISPLAY_MAP = {
     "dark": "Тёмная",
     "silver": "Серебристая",
@@ -74,27 +107,32 @@ THEME_ROLE_DEFAULTS["light"] = THEME_ROLE_DEFAULTS["silver"]
 
 
 def get_role_label(theme, role):
+    from i18n import tr
     r = role.lower().replace("_", "")
     if r == "widget":
-        return "Оттенок слитка" if theme == "metal" else ("Оттенок стекла на тёмном фоне" if theme == "liquid_glass" else "Цвет фона виджета")
+        if theme == "metal":
+            return tr("role_widget_metal")
+        if theme == "liquid_glass":
+            return tr("role_widget_glass_dark")
+        return tr("role_widget")
     elif r == "widgetlight":
-        return "Оттенок стекла на светлом фоне"
+        return tr("role_widget_glass_light")
     elif r == "accent":
-        return "Блик и контур стекла" if theme == "liquid_glass" else "Акцент (индикация звука и точка готовности)"
+        return tr("role_accent_glass") if theme == "liquid_glass" else tr("role_accent")
     elif r == "textdarkbg":
-        return "Цвет текста на тёмном фоне"
+        return tr("role_text_dark_bg")
     elif r == "textlightbg":
-        return "Цвет текста на светлом фоне"
+        return tr("role_text_light_bg")
     elif r == "textmain":
-        return "Цвет текста"
+        return tr("role_text_main")
     elif r == "michead":
-        return "Цвет головки микрофона"
+        return tr("role_mic_head")
     elif r == "micbody":
-        return "Цвет корпуса микрофона"
+        return tr("role_mic_body")
     elif r == "keycapborder":
-        return "Обводка кнопки F8"
+        return tr("role_keycap_border")
     elif r in ("bordergrip", "border", "grip"):
-        return "Обводка виджета и точки перемещения"
+        return tr("role_border_grip")
     return role
 
 
@@ -213,7 +251,8 @@ class SettingsWindow:
         current_mode = self.config.get("typing_mode", "paste")
         saved_dev = self.config.get("input_device", "")
         current_compute = self.config.get("compute_device", "cpu")
-        current_theme_display = THEME_DISPLAY_MAP.get(self.theme, "Тёмная")
+        dmap = get_theme_display_map()
+        current_theme_display = dmap.get(self.theme, dmap["dark"])
 
         self.hotkey_var = tk.StringVar(value=current_hotkey)
         self.hide_hotkey_var = tk.StringVar(value=current_hide_hotkey)
@@ -925,13 +964,9 @@ class SettingsWindow:
         ).pack(anchor="w", pady=(1, 4))
 
         row_vocab = tk.Frame(card_sp, bg=palette["card_bg"])
-        row_vocab.pack(fill="x", pady=(2, 2))
+        row_vocab.pack(fill="x", pady=(3, 2))
         tk.Label(row_vocab, text=tr("lbl_vocab"), font=("Segoe UI", 9), fg=palette["text_main"], bg=palette["card_bg"]).pack(side="left")
-        tk.Entry(
-            row_vocab, textvariable=self.custom_vocab_var, font=("Segoe UI", 9),
-            bg=palette["entry_bg"], fg=palette["text_main"], insertbackground=palette["text_main"],
-            relief="solid", bd=1, width=30
-        ).pack(side="right")
+        self._vocab_entry_ctrl = self._create_word_list_input(row_vocab, palette, "custom_vocabulary", width=26, side="right")
 
         # Card 2: Microphone, Whisper Model & Official CUDA Downloader
         card_hw = self._create_card(parent, palette, tr("card_hw"))
@@ -1228,16 +1263,17 @@ class SettingsWindow:
             ).pack(side="right")
 
         tk.Label(card_sw, text=tr("lbl_excl_apps"), font=("Segoe UI", 8), fg=palette["text_muted"], bg=palette["card_bg"], anchor="w").pack(fill="x", pady=(2, 2))
-        tk.Entry(
+        ent_apps = tk.Entry(
             card_sw, textvariable=self.switcher_excl_apps_var, font=("Consolas", 8),
             bg=palette["entry_bg"], fg=palette["text_main"], insertbackground=palette["text_main"], relief="solid", bd=1
-        ).pack(fill="x", pady=(0, 4))
+        )
+        ent_apps.pack(fill="x", pady=(0, 4))
+        self._enhance_entry(ent_apps, palette)
 
         tk.Label(card_sw, text=tr("lbl_excl_words"), font=("Segoe UI", 8), fg=palette["text_muted"], bg=palette["card_bg"], anchor="w").pack(fill="x", pady=(2, 2))
-        tk.Entry(
-            card_sw, textvariable=self.switcher_excl_words_var, font=("Consolas", 8),
-            bg=palette["entry_bg"], fg=palette["text_main"], insertbackground=palette["text_main"], relief="solid", bd=1
-        ).pack(fill="x", pady=(0, 2))
+        row_excl_w = tk.Frame(card_sw, bg=palette["card_bg"])
+        row_excl_w.pack(fill="x", pady=(0, 2))
+        self._excl_words_entry_ctrl = self._create_word_list_input(row_excl_w, palette, "switcher_excluded_words", width=0, side="fill")
 
         # Card 3: Clipboard History
         card_clip = self._create_card(parent, palette, tr("card_clipboard"))
@@ -1356,8 +1392,9 @@ class SettingsWindow:
         row_theme = tk.Frame(card_theme, bg=palette["card_bg"])
         row_theme.pack(fill="x", pady=2)
         tk.Label(row_theme, text=tr("lbl_theme"), font=("Segoe UI", 9), fg=palette["text_main"], bg=palette["card_bg"]).pack(side="left")
-        self.theme_var.set(THEME_DISPLAY_MAP.get(self.theme, "Тёмная"))
-        theme_combo = ttk.Combobox(row_theme, textvariable=self.theme_var, values=list(THEME_DISPLAY_MAP.values()), state="readonly", width=18)
+        dmap = get_theme_display_map()
+        self.theme_var.set(dmap.get(self.theme, dmap["dark"]))
+        theme_combo = ttk.Combobox(row_theme, textvariable=self.theme_var, values=[dmap[k] for k in THEME_ORDER], state="readonly", width=18)
         theme_combo.pack(side="right")
         self._style_combobox(theme_combo, palette)
         theme_combo.bind("<<ComboboxSelected>>", self._on_theme_selection_changed)
@@ -1387,7 +1424,7 @@ class SettingsWindow:
         )
 
         # Card 3: Theme Colors
-        card_colors = self._create_card(parent, palette, f"{tr('card_colors')} ({THEME_DISPLAY_MAP.get(self.theme, self.theme)})")
+        card_colors = self._create_card(parent, palette, f"{tr('card_colors')} ({dmap.get(self.theme, self.theme)})")
         self.color_rows_container = tk.Frame(card_colors, bg=palette["card_bg"])
         self.color_rows_container.pack(fill="x", pady=1)
         self._refresh_color_card(palette)
@@ -1604,7 +1641,8 @@ class SettingsWindow:
         )
         swatch.pack(side="left", padx=(4, 5), pady=2)
 
-        hex_text = display_hex if is_custom else f"{display_hex} (авто)"
+        from i18n import tr
+        hex_text = display_hex if is_custom else f"{display_hex} ({tr('color_auto')})"
         txt_hex = tk.Label(
             picker_box,
             text=hex_text,
@@ -1710,7 +1748,7 @@ class SettingsWindow:
         self.window.after(350, lambda: play_audio_cue("stop"))
 
     def _on_theme_selection_changed(self, event=None):
-        new_theme = REV_THEME_DISPLAY_MAP.get(self.theme_var.get(), "dark")
+        new_theme = resolve_theme_code(self.theme_var.get())
         if new_theme != self.theme:
             self.theme = new_theme
             self.config.set("theme", self.theme)
@@ -1718,12 +1756,190 @@ class SettingsWindow:
             if self.on_settings_changed:
                 self.on_settings_changed({"theme": self.theme, "theme_updated": True})
 
+    def _enhance_entry(self, entry: tk.Entry, palette: dict, on_before_paste=None):
+        """
+        Enables layout-independent Ctrl+V / Ctrl+C / Ctrl+X / Ctrl+A (works even on Russian layout!)
+        and adds a clean themed right-click context menu (Cut / Copy / Paste / Select All).
+        """
+        from i18n import tr
+
+        def _do_paste():
+            if callable(on_before_paste):
+                try:
+                    on_before_paste()
+                except Exception:
+                    pass
+            try:
+                txt = entry.clipboard_get()
+            except Exception:
+                try:
+                    import pyperclip
+                    txt = pyperclip.paste()
+                except Exception:
+                    txt = ""
+            if not txt:
+                return
+            try:
+                if entry.selection_present():
+                    entry.delete("sel.first", "sel.last")
+            except Exception:
+                pass
+            entry.insert(tk.INSERT, txt)
+
+        def _do_copy():
+            try:
+                if entry.selection_present():
+                    sel = entry.selection_get()
+                    entry.clipboard_clear()
+                    entry.clipboard_append(sel)
+            except Exception:
+                pass
+
+        def _do_cut():
+            _do_copy()
+            try:
+                if entry.selection_present():
+                    entry.delete("sel.first", "sel.last")
+            except Exception:
+                pass
+
+        def _do_select_all():
+            entry.selection_range(0, tk.END)
+            entry.icursor(tk.END)
+
+        def _on_ctrl_key(event):
+            kc = int(getattr(event, "keycode", 0))
+            if kc == 0x56:  # V
+                _do_paste()
+                return "break"
+            elif kc == 0x43:  # C
+                _do_copy()
+                return "break"
+            elif kc == 0x58:  # X
+                _do_cut()
+                return "break"
+            elif kc == 0x41:  # A
+                _do_select_all()
+                return "break"
+            return None
+
+        def _show_ctx_menu(event):
+            entry.focus_set()
+            menu = tk.Menu(
+                entry, tearoff=0,
+                bg=palette["card_bg"], fg=palette["text_main"],
+                activebackground=palette["btn_active"], activeforeground=palette["text_main"],
+                font=("Segoe UI", 9), bd=1, relief="solid"
+            )
+            menu.add_command(label=tr("ctx_cut"), command=_do_cut)
+            menu.add_command(label=tr("ctx_copy"), command=_do_copy)
+            menu.add_command(label=tr("ctx_paste"), command=_do_paste)
+            menu.add_separator()
+            menu.add_command(label=tr("ctx_select_all"), command=_do_select_all)
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+
+        entry.bind("<Control-KeyPress>", _on_ctrl_key)
+        entry.bind("<Button-3>", _show_ctx_menu)
+
+    def _create_word_list_input(self, parent, palette: dict, config_key: str, width: int = 26, side: str = "right"):
+        """
+        Clean Enter-to-add word list input:
+        - User types comma-separated words and presses Enter -> saved to .txt file, input clears!
+        - Shows live count badge + pencil edit button (Segoe MDL2 Assets) that opens the .txt document.
+        """
+        from i18n import tr
+        placeholder = tr("ph_words_comma")
+
+        wrap = tk.Frame(parent, bg=palette["card_bg"])
+        if side == "fill":
+            wrap.pack(fill="x", expand=True)
+        else:
+            wrap.pack(side="right")
+
+        ent_kwargs = dict(
+            font=("Segoe UI", 9),
+            bg=palette["entry_bg"],
+            fg=palette["text_muted"],
+            insertbackground=palette["text_main"],
+            relief="solid",
+            bd=1,
+        )
+        if width > 0:
+            ent_kwargs["width"] = width
+        ent = tk.Entry(wrap, **ent_kwargs)
+        if side == "fill":
+            ent.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        else:
+            ent.pack(side="left", padx=(0, 6))
+
+        is_ph = [True]
+        ent.insert(0, placeholder)
+
+        count_now = len(self.config.load_word_list(config_key))
+        lbl_cnt = tk.Label(
+            wrap, text=str(count_now), font=("Consolas", 8, "bold"),
+            fg=palette["text_muted"], bg=palette["card_bg"], width=3, anchor="e"
+        )
+        lbl_cnt.pack(side="left", padx=(0, 4))
+
+        btn_edit = tk.Button(
+            wrap, text="\uE70F", font=("Segoe MDL2 Assets", 9),
+            width=3, bg=palette["btn_bg"],
+            fg=palette["text_main"] if self.theme in ("silver", "light") else palette["accent"],
+            activebackground=palette["btn_active"], activeforeground=palette["text_main"],
+            relief="flat", pady=2, cursor="hand2",
+            command=lambda k=config_key: self.config.open_word_list_file(k)
+        )
+        btn_edit.pack(side="left")
+        self._attach_tooltip(btn_edit, tr("tip_edit_list"), palette)
+
+        def _clear_ph(e=None):
+            if is_ph[0]:
+                ent.delete(0, tk.END)
+                ent.configure(fg=palette["text_main"])
+                is_ph[0] = False
+
+        def _restore_ph(e=None):
+            if not ent.get().strip():
+                ent.delete(0, tk.END)
+                ent.insert(0, placeholder)
+                ent.configure(fg=palette["text_muted"])
+                is_ph[0] = True
+
+        def _commit_pending(e=None):
+            if is_ph[0]:
+                return "break"
+            raw = ent.get().strip()
+            if not raw:
+                return "break"
+            added, total = self.config.add_words_to_list(config_key, raw)
+            ent.delete(0, tk.END)
+            if lbl_cnt.winfo_exists():
+                if added > 0:
+                    lbl_cnt.configure(text=f"+{added}", fg=palette["accent"])
+                    self.window.after(1400, lambda t=total: lbl_cnt.winfo_exists() and lbl_cnt.configure(text=str(t), fg=palette["text_muted"]))
+                else:
+                    lbl_cnt.configure(text=str(total), fg=palette["text_muted"])
+            if self.on_settings_changed:
+                self.on_settings_changed({config_key: self.config.get(config_key, "")})
+            return "break"
+
+        ent.bind("<FocusIn>", _clear_ph)
+        ent.bind("<FocusOut>", _restore_ph)
+        ent.bind("<Return>", _commit_pending)
+        self._enhance_entry(ent, palette, on_before_paste=_clear_ph)
+
+        return _commit_pending
+
     def _on_reset_position_click(self):
         if self.on_reset_position:
             self.on_reset_position()
 
     def _save_settings(self):
-        theme = REV_THEME_DISPLAY_MAP.get(self.theme_var.get(), self.theme) if hasattr(self, "theme_var") else self.theme
+        theme = resolve_theme_code(self.theme_var.get()) if hasattr(self, "theme_var") else self.theme
         hotkey = self.hotkey_var.get().upper() if hasattr(self, "hotkey_var") else self.config.get("hotkey", "F8")
         hide_hotkey = self.hide_hotkey_var.get() if hasattr(self, "hide_hotkey_var") else self.config.get("hide_hotkey", "Ctrl+F8")
         sound = self.sound_var.get() if hasattr(self, "sound_var") else self.config.get("sound_enabled", True)
@@ -1733,7 +1949,15 @@ class SettingsWindow:
         sound_clip = self.sound_clip_var.get() if hasattr(self, "sound_clip_var") else self.config.get("sound_clipboard", True)
         clean_disfluencies = self.clean_disfluencies_var.get() if hasattr(self, "clean_disfluencies_var") else self.config.get("clean_disfluencies", True)
         restore_clipboard = self.restore_clipboard_var.get() if hasattr(self, "restore_clipboard_var") else self.config.get("restore_clipboard", True)
-        custom_vocab = self.custom_vocab_var.get().strip() if hasattr(self, "custom_vocab_var") else self.config.get("custom_vocabulary", "")
+        # Flush any words still typed in the Enter-to-add inputs before saving
+        for fn_attr in ("_vocab_entry_ctrl", "_excl_words_entry_ctrl"):
+            fn = getattr(self, fn_attr, None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception:
+                    pass
+        custom_vocab = self.config.get("custom_vocabulary", "")
         autostart = self.autostart_var.get() if hasattr(self, "autostart_var") else self.config.is_autostart_enabled()
         always_show_widget = self.always_show_widget_var.get() if hasattr(self, "always_show_widget_var") else self.config.get("always_show_widget", False)
 
@@ -1755,7 +1979,7 @@ class SettingsWindow:
         sw_hk_nosw = self.switcher_hk_nosw_var.get() if hasattr(self, "switcher_hk_nosw_var") else self.config.get("switcher_hotkey_noswitch", "RShift+Pause")
         sw_hk_case = self.switcher_hk_case_var.get() if hasattr(self, "switcher_hk_case_var") else self.config.get("switcher_hotkey_case", "RShift+Up")
         sw_excl_apps = self.switcher_excl_apps_var.get() if hasattr(self, "switcher_excl_apps_var") else self.config.get("switcher_excluded_apps", "")
-        sw_excl_words = self.switcher_excl_words_var.get() if hasattr(self, "switcher_excl_words_var") else self.config.get("switcher_excluded_words", "")
+        sw_excl_words = self.config.get("switcher_excluded_words", "")
 
         clip_enabled = self.clip_enabled_var.get() if hasattr(self, "clip_enabled_var") else self.config.get("clipboard_history_enabled", True)
         clip_after_paste = self.clip_after_paste_var.get() if hasattr(self, "clip_after_paste_var") else self.config.get("clipboard_show_after_paste", True)
@@ -1853,12 +2077,13 @@ class SettingsWindow:
         self._on_close()
 
     def _cancel_hotkey_capture(self):
+        from i18n import tr
         if self._capture_target is not None:
             var, btn, prev_val, pal = self._capture_target
             self._capture_target = None
             try:
                 if btn.winfo_exists():
-                    btn.configure(text=prev_val or "Выкл", fg=pal["text_main"], bg=pal["entry_bg"])
+                    btn.configure(text=prev_val or tr("hk_off"), fg=pal["text_main"], bg=pal["entry_bg"])
             except Exception:
                 pass
         if self.window and self.window.winfo_exists():
@@ -1870,15 +2095,17 @@ class SettingsWindow:
             self.on_pause_switcher(False)
 
     def _clear_captured_hotkey(self, var, btn, palette):
+        from i18n import tr
         self._cancel_hotkey_capture()
-        var.set("Выкл")
-        btn.configure(text="Выкл", fg=palette["text_muted"], bg=palette["entry_bg"])
+        var.set(tr("hk_off"))
+        btn.configure(text=tr("hk_off"), fg=palette["text_muted"], bg=palette["entry_bg"])
 
     def _start_hotkey_capture(self, var, btn, palette):
+        from i18n import tr
         self._cancel_hotkey_capture()
         prev_val = var.get()
         self._capture_target = (var, btn, prev_val, palette)
-        btn.configure(text="Нажмите клавиши…", fg=palette["accent"], bg=palette["btn_active"])
+        btn.configure(text=tr("hk_press"), fg=palette["accent"], bg=palette["btn_active"])
         if self.on_pause_switcher:
             self.on_pause_switcher(True)
         self.window.focus_force()
