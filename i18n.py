@@ -77,7 +77,7 @@ STRINGS = {
     "card_hw": {"ru": "Микрофон и модель ИИ", "en": "Microphone & AI Model"},
     "lbl_mic": {"ru": "Микрофон:", "en": "Microphone:"},
     "mic_default": {"ru": "По умолчанию (системный)", "en": "System default"},
-    "lbl_model": {"ru": "Модель Whisper:", "en": "Whisper model:"},
+    "lbl_model": {"ru": "Модель ИИ:", "en": "AI model:"},
     "lbl_compute": {"ru": "Устройство:", "en": "Compute device:"},
     "compute_cpu": {"ru": "Процессор (CPU)", "en": "Processor (CPU)"},
     "compute_cuda": {"ru": "Видеокарта (CUDA)", "en": "GPU (NVIDIA CUDA)"},
@@ -89,11 +89,33 @@ STRINGS = {
     "model_missing": {"ru": "Не скачана", "en": "Not downloaded"},
     "lbl_active_status": {"ru": "Активно: {status}", "en": "Active: {status}"},
     "status_not_loaded": {"ru": "Загрузка...", "en": "Loading..."},
+    "model_tinyasr": {"ru": "Мгновенная (TinyASR)", "en": "Instant (TinyASR)"},
     "model_fast": {"ru": "Скорость (small)", "en": "Fast (small)"},
     "model_balanced": {"ru": "Баланс (medium)", "en": "Balanced (medium)"},
     "model_quality": {"ru": "Качество (turbo)", "en": "Best quality (turbo)"},
     "model_recommended_tag": {"ru": " ★", "en": " ★"},
-    "lbl_model_rec_hint": {"ru": "Оптимально для вашего ПК: {rec}", "en": "Optimal for your PC: {rec}"},
+    "lbl_model_rec_hint": {"ru": "По умолчанию: {rec}", "en": "Default: {rec}"},
+    "lbl_model_rec_hint_gpu": {"ru": "По умолчанию: {rec} · Для NVIDIA CUDA также подойдёт {whisper_rec}", "en": "Default: {rec} · For NVIDIA CUDA, {whisper_rec} also fits well"},
+    "model_tooltip": {
+        "ru": (
+            "Мгновенная (TinyASR, ~35 МБ) — выбрана по умолчанию:\n"
+            "печатает слова в реальном времени прямо во время речи,\n"
+            "мгновенно работает на любом ПК и ноутбуке без видеокарты.\n\n"
+            "Модели Whisper (обработка после нажатия стоп):\n"
+            "• Скорость (small) — для обычных процессоров (CPU)\n"
+            "• Баланс (medium) — для мощных процессоров (16+ потоков)\n"
+            "• Качество (turbo) — максимум точности для видеокарт NVIDIA (CUDA)"
+        ),
+        "en": (
+            "Instant (TinyASR, ~35 MB) — default:\n"
+            "streams words live as you speak, runs instantly\n"
+            "on any PC or laptop without a GPU.\n\n"
+            "Whisper models (transcribe after stopping):\n"
+            "• Fast (small) — for standard CPUs\n"
+            "• Balanced (medium) — for high-core CPUs (16+ threads)\n"
+            "• Best quality (turbo) — highest accuracy for NVIDIA CUDA GPUs"
+        ),
+    },
     "model_downloading_msg": {"ru": "Загрузка модели {model}...", "en": "Downloading {model}..."},
 
     # Tab 2: Keys, Layout & Clipboard

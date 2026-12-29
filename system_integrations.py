@@ -399,6 +399,72 @@ def type_text_into_target(text, target_hwnd=None, mode="paste", restore_clipboar
         paste_text_into_target(text, target_hwnd, restore_clipboard=restore_clipboard)
 
 
+def apply_live_text_diff(old_text: str, new_text: str, target_hwnd=None):
+    """
+    Incrementally updates live-streamed text in the target window with zero flicker:
+    keeps the longest common prefix, sends only the minimal Backspaces for changed tail chars,
+    and types only the new suffix via SendInput KEYEVENTF_UNICODE (never touches clipboard).
+    Uses SYNTHETIC_EXTRA_INFO (0x57545357) so LayoutSwitcher ignores these keystrokes.
+    """
+    if old_text == new_text:
+        return
+
+    lcp = 0
+    max_len = min(len(old_text), len(new_text))
+    while lcp < max_len and old_text[lcp] == new_text[lcp]:
+        lcp += 1
+
+    del_count = len(old_text) - lcp
+    ins_text = new_text[lcp:]
+    if del_count == 0 and not ins_text:
+        return
+
+    if target_hwnd and user32.GetForegroundWindow() != target_hwnd:
+        ensure_target_foreground(target_hwnd)
+        time.sleep(0.02)
+
+    SYNTHETIC_TAG = 0x57545357
+    VK_BACK = 0x08
+    events = []
+
+    for _ in range(del_count):
+        down = INPUT()
+        down.type = INPUT_KEYBOARD
+        down.u.ki.wVk = VK_BACK
+        down.u.ki.wScan = user32.MapVirtualKeyW(VK_BACK, 0)
+        down.u.ki.dwFlags = 0
+        down.u.ki.dwExtraInfo = SYNTHETIC_TAG
+
+        up = INPUT()
+        up.type = INPUT_KEYBOARD
+        up.u.ki.wVk = VK_BACK
+        up.u.ki.wScan = down.u.ki.wScan
+        up.u.ki.dwFlags = KEYEVENTF_KEYUP
+        up.u.ki.dwExtraInfo = SYNTHETIC_TAG
+        events.extend((down, up))
+
+    for char in ins_text:
+        code = ord(char)
+        down = INPUT()
+        down.type = INPUT_KEYBOARD
+        down.u.ki.wVk = 0
+        down.u.ki.wScan = code
+        down.u.ki.dwFlags = KEYEVENTF_UNICODE
+        down.u.ki.dwExtraInfo = SYNTHETIC_TAG
+
+        up = INPUT()
+        up.type = INPUT_KEYBOARD
+        up.u.ki.wVk = 0
+        up.u.ki.wScan = code
+        up.u.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP
+        up.u.ki.dwExtraInfo = SYNTHETIC_TAG
+        events.extend((down, up))
+
+    if events:
+        arr = (INPUT * len(events))(*events)
+        user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
+
+
 # ---------------- Modern Pleasant Audio Chimes ----------------
 
 def _generate_chime_wav(frequencies, duration=0.14, sample_rate=44100, volume=0.22):

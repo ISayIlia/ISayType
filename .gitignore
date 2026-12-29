@@ -23,3 +23,4 @@ WalkType.spec
 WhisperDictation.spec
 taskbar_indicator.py
 build.bat
+_tinyasr_build/

@@ -71,6 +71,7 @@ class AudioRecorder:
         self.device = device if device else None
         self.is_recording = False
         self.audio_chunks = []
+        self._stream_cursor = 0
         self.last_rms = 0.0
         self.stream = None
         self.lock = threading.Lock()
@@ -199,6 +200,7 @@ class AudioRecorder:
     def start_recording(self):
         with self.lock:
             self.audio_chunks.clear()
+            self._stream_cursor = 0
             self.last_rms = 0.0
             self.is_recording = True
         ok = self._open_stream()
@@ -206,6 +208,17 @@ class AudioRecorder:
             with self.lock:
                 self.is_recording = False
         return ok
+
+    def drain_new_pcm16k(self) -> np.ndarray:
+        """Returns newly captured audio since last drain resampled to 16 kHz float32 (for live streaming)."""
+        with self.lock:
+            if self._stream_cursor >= len(self.audio_chunks):
+                return np.empty(0, dtype=np.float32)
+            new_chunks = self.audio_chunks[self._stream_cursor:]
+            self._stream_cursor = len(self.audio_chunks)
+            sr = self.capture_rate
+        raw = np.concatenate(new_chunks, axis=0).astype(np.float32, copy=False)
+        return _resample_audio(raw, sr, TARGET_SAMPLE_RATE)
 
     def stop_recording(self):
         with self.lock:

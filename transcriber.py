@@ -29,6 +29,20 @@ _model_load_lock = threading.Lock()  # Prevents concurrent downloads/loads from 
 WHISPER_MODELS = ("small", "medium", "large-v3-turbo")
 
 
+def is_tinyasr_supported() -> bool:
+    try:
+        from tinyasr_engine import is_tinyasr_available
+        return is_tinyasr_available()
+    except Exception:
+        return False
+
+
+def get_available_models() -> tuple[str, ...]:
+    if is_tinyasr_supported():
+        return ("tinyasr", "small", "medium", "large-v3-turbo")
+    return WHISPER_MODELS
+
+
 def _get_system_ram_gb() -> float:
     try:
         class MEMORYSTATUSEX(ctypes.Structure):
@@ -70,11 +84,23 @@ def has_nvidia_cuda_gpu() -> bool:
 
 def recommend_whisper_model() -> str:
     """
-    Auto-selects the optimal Whisper model based on this PC's hardware:
-    - NVIDIA CUDA GPU present -> 'large-v3-turbo' (best accuracy & fast on GPU)
-    - High-core desktop CPU (>= 16 threads & >= 24 GB RAM) -> 'medium' (balanced speed & quality)
-    - Standard desktop / laptop CPU -> 'small' (fast & responsive on CPU)
+    Auto-selects the optimal speech model:
+    - Default for all PCs when TinyASR is bundled -> 'tinyasr' (live real-time streaming, ~35 MB, fast on any CPU)
+    - Fallback when TinyASR is absent -> 'large-v3-turbo' on NVIDIA CUDA, 'medium' on >=16T CPU, else 'small'
     """
+    if is_tinyasr_supported():
+        return "tinyasr"
+    if has_nvidia_cuda_gpu():
+        return "large-v3-turbo"
+    cores = os.cpu_count() or 4
+    ram_gb = _get_system_ram_gb()
+    if cores >= 16 and ram_gb >= 24.0:
+        return "medium"
+    return "small"
+
+
+def recommend_whisper_only_model() -> str:
+    """Returns which Whisper model fits this PC best (for tooltip/hint when user wants Whisper)."""
     if has_nvidia_cuda_gpu():
         return "large-v3-turbo"
     cores = os.cpu_count() or 4
@@ -86,7 +112,8 @@ def recommend_whisper_model() -> str:
 
 def resolve_model_name(model_pref: str) -> str:
     m = (model_pref or "auto").strip().lower()
-    if m == "auto" or m not in WHISPER_MODELS:
+    avail = get_available_models()
+    if m == "auto" or m not in avail:
         return recommend_whisper_model()
     return m
 
@@ -99,8 +126,14 @@ def get_models_dir() -> str:
 
 
 def is_model_downloaded(model_name: str) -> bool:
-    """Checks if the selected Whisper model is already cached locally."""
+    """Checks if the selected AI speech model is already cached locally."""
     m = (model_name or "small").strip().lower()
+    if m == "tinyasr":
+        try:
+            from tinyasr_engine import is_tinyasr_downloaded
+            return is_tinyasr_downloaded()
+        except Exception:
+            return False
     if m == "small":
         for cand in (
             os.path.join(BASE_DIR, "model"),
@@ -150,8 +183,12 @@ def _download_with_mirror_fallback(model_name: str, cache_dir: str):
 
 
 def download_whisper_model(model_name: str, status_callback=None) -> tuple[bool, str]:
-    """Downloads the requested official Whisper model from Hugging Face (with mirror fallback) into %LOCALAPPDATA%\ISayType\models."""
+    """Downloads the requested official Whisper or TinyASR model into %LOCALAPPDATA%\ISayType."""
     m = resolve_model_name(model_name)
+    if m == "tinyasr":
+        with _model_load_lock:
+            from tinyasr_engine import download_tinyasr_for_system
+            return download_tinyasr_for_system(status_callback=status_callback)
     models_dir = get_models_dir()
     with _model_load_lock:
         try:
@@ -303,6 +340,19 @@ def load_speech_model(device_preference="cpu", model_name="auto", force_reload=F
             and _current_device_preference == req_device
             and _current_model_name == req_model
         ):
+            return _model_instance
+
+        if req_model == "tinyasr":
+            from tinyasr_engine import TinyASREngine
+            logger.info("Loading TinyASR engine for installed system keyboard languages...")
+            eng = TinyASREngine()
+            langs = eng.load_for_languages()
+            _model_instance = eng
+            _active_device_info = f"CPU (TinyASR · {', '.join(langs)})"
+            _current_device_preference = "cpu"
+            _current_model_name = "tinyasr"
+            _last_cuda_error = ""
+            logger.info("TinyASR loaded on %s successfully!", _active_device_info)
             return _model_instance
 
         setup_cuda_dll_paths()
@@ -800,6 +850,38 @@ def transcribe_audio(audio_input, model=None, language="auto", custom_vocabulary
         else:
             raise TypeError(f"Unsupported audio_input type: {type(audio_input)}. Expected file path or audio bytes.")
 
+        # Fast path for TinyASR engine (native Rust SIMD, built-in Silero VAD & tinylid)
+        if hasattr(model, "transcribe_wav_bytes"):
+            t0 = time.time()
+            if isinstance(audio_input, (bytes, bytearray)):
+                wav_data = bytes(audio_input)
+            elif isinstance(audio_input, str):
+                with open(audio_input, "rb") as f:
+                    wav_data = f.read()
+            elif isinstance(audio_input, np.ndarray):
+                import io as _io
+                if audio_input.dtype in (np.float32, np.float64):
+                    int16_samples = (np.clip(audio_input.flatten(), -1.0, 1.0) * 32767).astype(np.int16)
+                else:
+                    int16_samples = audio_input.flatten().astype(np.int16)
+                b = _io.BytesIO()
+                with wave.open(b, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(16000)
+                    wf.writeframes(int16_samples.tobytes())
+                wav_data = b.getvalue()
+            else:
+                return ""
+            text_result, detected_lang = model.transcribe_wav_bytes(
+                wav_data, language=language, custom_vocabulary=custom_vocabulary
+            )
+            if clean_disfluencies and text_result:
+                text_result = clean_speech_disfluencies(text_result)
+            dt = time.time() - t0
+            logger.info("Transcribed in %.2fs on [%s] (lang=%s): %d chars", dt, _active_device_info, detected_lang, len(text_result))
+            return text_result
+
         # Transcribe with VAD filter to suppress laptop fan noise & silence hallucinations
         t0 = time.time()
         lang_arg = None if (not language or str(language).lower() == "auto") else str(language).lower()
@@ -883,6 +965,14 @@ class Transcriber:
             self.error_msg = str(e)
             logger.exception("Error loading speech model: %s", e)
             return False
+
+    def is_tinyasr_active(self) -> bool:
+        return bool(self.is_loaded and self.model is not None and hasattr(self.model, "create_streaming_session"))
+
+    def create_streaming_session(self, language="auto", custom_vocabulary: str = ""):
+        if not self.is_tinyasr_active():
+            return None
+        return self.model.create_streaming_session(language=language, custom_vocabulary=custom_vocabulary)
 
     def transcribe(self, audio_data, language="auto", custom_vocabulary: str = "", vad_filter=None, clean_disfluencies: bool = True):
         """

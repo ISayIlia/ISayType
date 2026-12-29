@@ -4,7 +4,7 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = []
 binaries = []
-hiddenimports = []
+hiddenimports = ['tinyasr_engine']
 
 # Lightweight core distribution:
 # Whisper models (Hugging Face) and NVIDIA CUDA runtime (PyPI) are downloaded on demand.
@@ -19,6 +19,9 @@ if os.path.exists(conda_lib_bin):
     for f in os.listdir(conda_lib_bin):
         if f.lower().endswith('.dll'):
             binaries.append((os.path.join(conda_lib_bin, f), '.'))
+
+if os.path.isfile('tinyasr.dll'):
+    binaries.append(('tinyasr.dll', '.'))
 
 if os.path.isfile('app_icon.ico'):
     datas.append(('app_icon.ico', '.'))

@@ -839,6 +839,7 @@ class SettingsWindow:
         from transcriber import recommend_whisper_model
         rec = recommend_whisper_model()
         base_map = {
+            "tinyasr": tr("model_tinyasr"),
             "small": tr("model_fast"),
             "medium": tr("model_balanced"),
             "large-v3-turbo": tr("model_quality"),
@@ -850,6 +851,8 @@ class SettingsWindow:
 
     def _model_label_to_code(self, label: str) -> str:
         s = (label or "").lower()
+        if "tinyasr" in s:
+            return "tinyasr"
         if "turbo" in s or "large" in s:
             return "large-v3-turbo"
         if "medium" in s:
@@ -943,21 +946,32 @@ class SettingsWindow:
         self._style_combobox(mic_combo, palette)
 
         from transcriber import (
-            WHISPER_MODELS, is_model_downloaded, download_whisper_model,
+            get_available_models, is_model_downloaded, download_whisper_model,
             get_active_device_info, get_last_cuda_error, recommend_whisper_model,
-            has_nvidia_cuda_gpu
+            recommend_whisper_only_model, has_nvidia_cuda_gpu
         )
         from cuda_installer import is_cuda_installed, install_cuda_runtime
 
         has_nv_gpu = has_nvidia_cuda_gpu()
         rec_model = recommend_whisper_model()
-        model_labels = [self._model_code_to_label(m) for m in WHISPER_MODELS]
+        whisper_rec = recommend_whisper_only_model()
+        model_labels = [self._model_code_to_label(m) for m in get_available_models()]
         cur_m_code = self._model_label_to_code(self.whisper_model_var.get())
         self.whisper_model_var.set(self._model_code_to_label(cur_m_code))
 
         row_model = tk.Frame(card_hw, bg=palette["card_bg"])
         row_model.pack(fill="x", pady=3)
-        tk.Label(row_model, text=tr("lbl_model"), font=("Segoe UI", 9), fg=palette["text_main"], bg=palette["card_bg"]).pack(side="left")
+
+        model_lbl_wrap = tk.Frame(row_model, bg=palette["card_bg"])
+        model_lbl_wrap.pack(side="left")
+        tk.Label(model_lbl_wrap, text=tr("lbl_model"), font=("Segoe UI", 9), fg=palette["text_main"], bg=palette["card_bg"]).pack(side="left")
+
+        # Subtle circular "?" info badge with themed hover tooltip explaining TinyASR & Whisper models
+        help_cv = tk.Canvas(model_lbl_wrap, width=16, height=16, bg=palette["card_bg"], highlightthickness=0, bd=0, cursor="hand2")
+        help_cv.pack(side="left", padx=(5, 0), pady=(1, 0))
+        help_cv.create_oval(1, 1, 14, 14, outline=palette["text_muted"], fill=palette["btn_bg"], width=1)
+        help_cv.create_text(8, 8, text="?", font=("Segoe UI", 8, "bold"), fill=palette["text_muted"])
+        self._attach_tooltip(help_cv, tr("model_tooltip"), palette)
 
         model_right = tk.Frame(row_model, bg=palette["card_bg"])
         model_right.pack(side="right")
@@ -980,8 +994,17 @@ class SettingsWindow:
         )
         btn_dl_model.pack(side="left")
 
+        if has_nv_gpu and rec_model == "tinyasr":
+            rec_hint_txt = tr(
+                "lbl_model_rec_hint_gpu",
+                rec=self._model_code_to_label(rec_model),
+                whisper_rec=self._model_code_to_label(whisper_rec).replace(tr("model_recommended_tag"), ""),
+            )
+        else:
+            rec_hint_txt = tr("lbl_model_rec_hint", rec=self._model_code_to_label(rec_model))
+
         tk.Label(
-            card_hw, text=tr("lbl_model_rec_hint", rec=self._model_code_to_label(rec_model)),
+            card_hw, text=rec_hint_txt,
             font=("Segoe UI", 8), fg=palette["text_muted"], bg=palette["card_bg"], anchor="w"
         ).pack(fill="x", pady=(0, 4))
 
@@ -1923,6 +1946,53 @@ class SettingsWindow:
         if self.on_pause_switcher:
             self.on_pause_switcher(False)
         return "break"
+
+    def _attach_tooltip(self, widget, text: str, palette: dict):
+        """Attaches a clean themed hover tooltip popup to a widget (e.g. circular '?' info icon)."""
+        tip_win = [None]
+
+        def _show(event=None):
+            if tip_win[0] is not None or not (self.window and self.window.winfo_exists()):
+                return
+            try:
+                tw = tk.Toplevel(self.window)
+                tw.overrideredirect(True)
+                tw.attributes("-topmost", True)
+                tw.configure(bg=palette["card_border"])
+                inner = tk.Frame(tw, bg=palette["card_bg"], padx=10, pady=8)
+                inner.pack(padx=1, pady=1)
+                tk.Label(
+                    inner, text=text, font=("Segoe UI", 8),
+                    fg=palette["text_main"], bg=palette["card_bg"],
+                    justify="left", anchor="w"
+                ).pack()
+                tw.update_idletasks()
+                rx = widget.winfo_rootx() + 18
+                ry = widget.winfo_rooty() + 20
+                sw = tw.winfo_screenwidth()
+                sh = tw.winfo_screenheight()
+                w = tw.winfo_reqwidth()
+                h = tw.winfo_reqheight()
+                if rx + w > sw - 12:
+                    rx = max(12, sw - w - 12)
+                if ry + h > sh - 12:
+                    ry = max(12, widget.winfo_rooty() - h - 6)
+                tw.geometry(f"+{rx}+{ry}")
+                tip_win[0] = tw
+            except Exception:
+                tip_win[0] = None
+
+        def _hide(event=None):
+            if tip_win[0] is not None:
+                try:
+                    tip_win[0].destroy()
+                except Exception:
+                    pass
+                tip_win[0] = None
+
+        widget.bind("<Enter>", _show)
+        widget.bind("<Leave>", _hide)
+        widget.bind("<Destroy>", _hide)
 
     def _on_close(self):
         self._cancel_hotkey_capture()

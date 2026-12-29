@@ -17,6 +17,7 @@ from system_integrations import (
     apply_theme_to_window_and_menus,
     play_audio_cue,
     type_text_into_target,
+    apply_live_text_diff,
     is_video_player_active
 )
 from dictation_widget import DictationWidget
@@ -295,10 +296,22 @@ class WhisperDictationApp:
             self.is_recording = True
             self._rec_peak_rms = 0.0
             self._rec_start_ts = time.time()
+            self._live_stream_stop_evt = None
             self.audio.start_recording()
             self._set_all_states("recording")
             from sound_effects import play_event_sound
             play_event_sound(self.config, "rec_start")
+
+            # For TinyASR: stream words live into the active field while speaking!
+            # For Whisper models: keep existing record-then-transcribe pipeline untouched.
+            if self.transcriber.is_tinyasr_active():
+                stop_evt = threading.Event()
+                self._live_stream_stop_evt = stop_evt
+                threading.Thread(
+                    target=self._tinyasr_live_worker,
+                    args=(stop_evt,),
+                    daemon=True
+                ).start()
         else:
             # Stop Recording & Transition to Processing
             self.is_recording = False
@@ -309,6 +322,12 @@ class WhisperDictationApp:
             from sound_effects import play_event_sound
             play_event_sound(self.config, "rec_stop")
 
+            # If TinyASR live streaming was running, let it finish & finalize in-place
+            if getattr(self, "_live_stream_stop_evt", None) is not None:
+                self._live_stream_stop_evt.set()
+                self._live_stream_stop_evt = None
+                return
+
             wav_bytes = self.audio.stop_recording_wav()
             if rec_dur >= 0.4 and peak_rms < 0.0008:
                 # Microphone produced zero signal (muted / wrong device)
@@ -318,6 +337,72 @@ class WhisperDictationApp:
                 return
 
             threading.Thread(target=self._process_audio_worker, args=(wav_bytes,), daemon=True).start()
+
+    def _tinyasr_live_worker(self, stop_evt: threading.Event):
+        """Streams audio chunks into TinyASR while recording and types words live as you speak."""
+        from transcriber import clean_speech_disfluencies
+        has_text = False
+        displayed = ""
+        session = None
+        try:
+            dict_lang = self.config.get("language", "auto")
+            custom_vocab = self.config.get("custom_vocabulary", "")
+            clean_disf = self.config.get("clean_disfluencies", True)
+            session = self.transcriber.create_streaming_session(
+                language=dict_lang,
+                custom_vocabulary=custom_vocab,
+            )
+            if session is None:
+                return
+
+            while not stop_evt.is_set():
+                pcm = self.audio.drain_new_pcm16k()
+                if pcm.size > 0:
+                    live_txt = session.push(pcm)
+                    if live_txt and live_txt != displayed:
+                        apply_live_text_diff(displayed, live_txt, target_hwnd=self.target_window_hwnd)
+                        displayed = live_txt
+                stop_evt.wait(0.11)
+
+            # Drain any final audio captured right before F8 stop, then close mic stream
+            tail_pcm = self.audio.drain_new_pcm16k()
+            self.audio.stop_recording()
+            if tail_pcm.size > 0:
+                session.push(tail_pcm)
+
+            final_txt = session.finish()
+            if clean_disf and final_txt:
+                final_txt = clean_speech_disfluencies(final_txt)
+
+            if final_txt:
+                has_text = True
+                final_with_space = final_txt if final_txt.endswith(" ") else (final_txt + " ")
+                if final_with_space != displayed:
+                    apply_live_text_diff(displayed, final_with_space, target_hwnd=self.target_window_hwnd)
+                    displayed = final_with_space
+                logger.info("TinyASR live streamed %d chars (lang=%s)", len(final_txt), session.detected_lang)
+                if hasattr(self, "clipboard_history") and self.clipboard_history:
+                    self.clipboard_history.add_item(final_txt.strip())
+            elif displayed:
+                # Clear transient partial if final result was empty
+                apply_live_text_diff(displayed, "", target_hwnd=self.target_window_hwnd)
+        except Exception as e:
+            logger.exception("Error in TinyASR live streaming worker: %s", e)
+            try:
+                self.audio.stop_recording()
+            except Exception:
+                pass
+        finally:
+            if session is not None:
+                try:
+                    session.finish()
+                except Exception:
+                    pass
+            self.is_processing = False
+            if has_text:
+                self._post_ui(lambda: (self._set_all_states("done"), self.widget.root.after(450, self._finish_to_idle)))
+            else:
+                self._post_ui(self._finish_to_idle)
 
     def _finish_to_idle(self):
         self._set_all_states("idle")
