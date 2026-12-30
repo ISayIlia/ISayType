@@ -5,7 +5,7 @@ Auto-detects Windows UI language when set to "auto".
 import ctypes
 
 APP_NAME = "ISayType"
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.2.1"
 
 _current_lang = "ru"
 

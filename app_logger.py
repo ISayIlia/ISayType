@@ -8,7 +8,7 @@ import urllib.parse
 import webbrowser
 
 SUPPORT_EMAIL = "shagai.soft@gmail.com"
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.2.1"
 
 _initialized = False
 _log_dir = None

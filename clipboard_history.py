@@ -34,6 +34,8 @@ user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
 gdi32 = ctypes.windll.gdi32
 wtsapi32 = ctypes.windll.wtsapi32
+oleacc = ctypes.windll.oleacc
+ole32 = ctypes.windll.ole32
 
 WM_CLOSE = 0x0010
 WM_CLIPBOARDUPDATE = 0x031D
@@ -147,6 +149,8 @@ user32.GetClipboardOwner.argtypes = []
 user32.GetClipboardOwner.restype = wintypes.HWND
 user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
 user32.GetGUIThreadInfo.restype = wintypes.BOOL
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.ClientToScreen.restype = wintypes.BOOL
 kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
 kernel32.GlobalLock.restype = ctypes.c_void_p
 kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
@@ -155,6 +159,200 @@ wtsapi32.WTSRegisterSessionNotification.argtypes = [wintypes.HWND, wintypes.DWOR
 wtsapi32.WTSRegisterSessionNotification.restype = wintypes.BOOL
 wtsapi32.WTSUnRegisterSessionNotification.argtypes = [wintypes.HWND]
 wtsapi32.WTSUnRegisterSessionNotification.restype = wintypes.BOOL
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [
+        ("Data1", wintypes.DWORD),
+        ("Data2", wintypes.WORD),
+        ("Data3", wintypes.WORD),
+        ("Data4", ctypes.c_ubyte * 8),
+    ]
+
+
+class _VARIANT(ctypes.Structure):
+    _fields_ = [
+        ("vt", wintypes.WORD),
+        ("wReserved1", wintypes.WORD),
+        ("wReserved2", wintypes.WORD),
+        ("wReserved3", wintypes.WORD),
+        ("lVal", ctypes.c_longlong),
+        ("pad", ctypes.c_longlong),
+    ]
+
+
+# IID_IAccessible = {618736E0-3C3D-11CF-810C-00AA00389B71}
+_IID_IACCESSIBLE = _GUID(
+    0x618736E0, 0x3C3D, 0x11CF,
+    (ctypes.c_ubyte * 8)(0x81, 0x0C, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71)
+)
+_OBJID_CARET = 0xFFFFFFF8
+
+oleacc.AccessibleObjectFromWindow.argtypes = [
+    wintypes.HWND, wintypes.DWORD, ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)
+]
+oleacc.AccessibleObjectFromWindow.restype = ctypes.c_long
+
+
+def _get_caret_rect_via_oleacc(hwnd):
+    """Queries IAccessible (OBJID_CARET) for the exact screen rect of the blinking text caret.
+    Works across Chrome, Brave, Edge, Electron, VS Code, Telegram, Firefox, Word, and Win32 apps."""
+    if not hwnd:
+        return None
+    co_init_hr = ole32.CoInitialize(None)
+    need_uninit = co_init_hr in (0, 1)  # S_OK or S_FALSE
+    try:
+        ptr = ctypes.c_void_p()
+        hr = oleacc.AccessibleObjectFromWindow(hwnd, _OBJID_CARET, ctypes.byref(_IID_IACCESSIBLE), ctypes.byref(ptr))
+        if hr != 0 or not ptr.value:
+            return None
+        vtbl = ctypes.cast(ptr.value, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        acc_loc_fn = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_long), ctypes.POINTER(ctypes.c_long),
+            ctypes.POINTER(ctypes.c_long), ctypes.POINTER(ctypes.c_long),
+            _VARIANT
+        )(vtbl[22])
+        rel_fn = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+        lx, ly, lw, lh = ctypes.c_long(), ctypes.c_long(), ctypes.c_long(), ctypes.c_long()
+        var_self = _VARIANT()
+        var_self.vt = 3  # VT_I4
+        var_self.lVal = 0  # CHILDID_SELF
+        try:
+            hr2 = acc_loc_fn(ptr.value, ctypes.byref(lx), ctypes.byref(ly), ctypes.byref(lw), ctypes.byref(lh), var_self)
+        finally:
+            rel_fn(ptr.value)
+        if hr2 == 0 and lh.value > 0 and lh.value < 300 and (lx.value != 0 or ly.value != 0):
+            return (int(lx.value), int(ly.value), int(lx.value + max(1, lw.value)), int(ly.value + lh.value))
+    except Exception:
+        pass
+    finally:
+        if need_uninit:
+            try:
+                ole32.CoUninitialize()
+            except Exception:
+                pass
+    return None
+
+
+def _get_text_caret_screen_rect(target_hwnd=None):
+    """
+    Returns (x1, y1, x2, y2) in screen coordinates for the active text caret, or None if unavailable.
+    Priority:
+      1) IAccessible OBJID_CARET on hwndFocus / foreground window (browsers, Electron, VS Code, Office)
+      2) Win32 GetGUIThreadInfo rcCaret + ClientToScreen (classic Win32 Edit/RichEdit, Notepad)
+    """
+    try:
+        fg = target_hwnd or user32.GetForegroundWindow()
+        if not fg:
+            return None
+        tid = user32.GetWindowThreadProcessId(fg, None)
+        gti = GUITHREADINFO()
+        gti.cbSize = ctypes.sizeof(GUITHREADINFO)
+        has_gti = bool(user32.GetGUIThreadInfo(tid, ctypes.byref(gti)))
+
+        # 1) Try OBJID_CARET on focused child first, then top-level foreground window
+        candidates = []
+        if has_gti and gti.hwndFocus:
+            candidates.append(gti.hwndFocus)
+        if fg not in candidates:
+            candidates.append(fg)
+        for h in candidates:
+            rect = _get_caret_rect_via_oleacc(h)
+            if rect is not None:
+                return rect
+
+        # 2) Fallback: classic Win32 GetGUIThreadInfo rcCaret
+        if has_gti and gti.hwndCaret:
+            rc = gti.rcCaret
+            if rc.bottom > rc.top and (rc.bottom - rc.top) < 300:
+                pt1 = wintypes.POINT(rc.left, rc.top)
+                pt2 = wintypes.POINT(rc.right, rc.bottom)
+                if user32.ClientToScreen(gti.hwndCaret, ctypes.byref(pt1)) and user32.ClientToScreen(gti.hwndCaret, ctypes.byref(pt2)):
+                    if pt1.x != 0 or pt1.y != 0:
+                        return (int(pt1.x), int(pt1.y), int(max(pt1.x + 1, pt2.x)), int(pt2.y))
+    except Exception:
+        pass
+    return None
+
+
+def _compute_smart_popup_position(W: int, H: int, target_hwnd=None):
+    """
+    Computes a comfortable ("golden middle") screen position (px, py) for the clipboard popup:
+    - Anchors near the active text caret (or mouse cursor if caret isn't exposed by the app).
+    - Keeps generous vertical clearance (~54 px) so the popup never covers the active input line
+      or text right next to the caret.
+    - Places ABOVE the caret when typing in the lower half of the screen (chat/comment inputs),
+      and BELOW the caret when typing in the upper half (address bar, top of document).
+    - Shifts slightly right of the caret so recently typed text to the left stays readable,
+      clamping cleanly within the active monitor's work area.
+    """
+    caret_rect = _get_text_caret_screen_rect(target_hwnd)
+    if caret_rect is not None:
+        ax1, ay1, ax2, ay2 = caret_rect
+        work = get_work_area_for_rect(ax1, ay1, max(1, ax2 - ax1), max(1, ay2 - ay1))
+        # Sanity check: ensure caret lies reasonably within monitor work area
+        if not (work.left - 80 <= ax1 <= work.right + 80 and work.top - 80 <= ay1 <= work.bottom + 80):
+            caret_rect = None
+
+    if caret_rect is None:
+        pt = wintypes.POINT()
+        if user32.GetCursorPos(ctypes.byref(pt)):
+            ax1, ay1, ax2, ay2 = int(pt.x), int(pt.y), int(pt.x + 1), int(pt.y + 18)
+            work = get_work_area_for_rect(ax1, ay1, 1, 1)
+        else:
+            work = get_work_area_for_rect(0, 0, W, H)
+            px = int(work.left + (work.right - work.left - W) // 2)
+            py = int(work.bottom - H - 84)
+            return px, py
+
+    wl, wt, wr, wb = int(work.left), int(work.top), int(work.right), int(work.bottom)
+    gap_y = 54
+    margin_x = 16
+    margin_y = 14
+    mid_y = (wt + wb) / 2.0
+    ay_mid = (ay1 + ay2) / 2.0
+
+    # Vertical placement: above when caret is in lower half, below when in upper half
+    if ay_mid >= mid_y:
+        py = ay1 - H - gap_y
+        if py < wt + margin_y:
+            py = ay2 + gap_y
+    else:
+        py = ay2 + gap_y
+        if py + H > wb - margin_y:
+            py = ay1 - H - gap_y
+
+    py = max(wt + margin_y, min(wb - H - margin_y, int(py)))
+
+    # Horizontal placement: slightly right of caret so text to the left stays readable
+    px = ax1 + 22
+    if px + W > wr - margin_x:
+        # Try placing to the left of caret if right edge is tight
+        alt_px = ax1 - W - 22
+        if alt_px >= wl + margin_x:
+            px = alt_px
+        else:
+            px = wr - W - margin_x
+    px = max(wl + margin_x, min(wr - W - margin_x, int(px)))
+
+    # Final safety guard: ensure popup never intersects the expanded caret reading zone
+    ex1, ey1, ex2, ey2 = ax1 - 24, ay1 - 32, ax2 + 24, ay2 + 32
+    overlaps = not (px + W <= ex1 or px >= ex2 or py + H <= ey1 or py >= ey2)
+    if overlaps:
+        # Prefer moving vertically away from caret if space exists
+        above_y = ay1 - H - gap_y
+        below_y = ay2 + gap_y
+        if above_y >= wt + margin_y:
+            py = int(above_y)
+        elif below_y + H <= wb - margin_y:
+            py = int(below_y)
+        elif ax1 - W - 32 >= wl + margin_x:
+            px = int(ax1 - W - 32)
+        elif ax2 + 32 + W <= wr - margin_x:
+            px = int(ax2 + 32)
+
+    return int(px), int(py)
 
 
 def _is_focused_password_control() -> bool:
@@ -936,14 +1134,8 @@ class ClipboardHistoryManager:
         H = ch + pad_top + pad_bot
         self._popup_card_geom = (pad_x, pad_top, cw, ch, rad)
 
-        # Position cleanly at bottom-center above the dictation widget zone on active monitor
-        pt = wintypes.POINT()
-        if user32.GetCursorPos(ctypes.byref(pt)):
-            work = get_work_area_for_rect(pt.x, pt.y, 1, 1)
-        else:
-            work = get_work_area_for_rect(0, 0, W, H)
-        px = int(work.left + (work.right - work.left - W) // 2)
-        py = int(work.bottom - H - 56)
+        # Position smartly near the active text caret without overlapping the input line
+        px, py = _compute_smart_popup_position(W, H, target_hwnd=self._popup_target_hwnd)
 
         # Capture live background BEFORE creating the popup window so it never captures itself
         if is_glass:
