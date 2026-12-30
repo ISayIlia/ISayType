@@ -1,6 +1,6 @@
 ; Inno Setup Script for ISayType
 #define MyAppName "ISayType"
-#define MyAppVersion "2.1.0"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "Walk & Observe"
 #define MyAppExeName "ISayType.exe"
 

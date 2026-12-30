@@ -71,16 +71,32 @@ PRIMARY_LANG_MAP = {
     0x19: ("ru", "Русский (RU)"),
     0x22: ("uk", "Українська (UK)"),
     0x23: ("be", "Беларуская (BE)"),
+    0x3F: ("kk", "Қазақша (KK)"),
+    0x02: ("bg", "Български (BG)"),
+    0x1A: ("sr", "Српски (SR)"),
     0x07: ("de", "Deutsch (DE)"),
     0x0C: ("fr", "Français (FR)"),
     0x0A: ("es", "Español (ES)"),
     0x10: ("it", "Italiano (IT)"),
-    0x15: ("pl", "Polski (PL)"),
-    0x1F: ("tr", "Türkçe (TR)"),
     0x16: ("pt", "Português (PT)"),
+    0x15: ("pl", "Polski (PL)"),
     0x05: ("cs", "Čeština (CS)"),
-    0x3F: ("kk", "Қазақша (KK)"),
+    0x1B: ("sk", "Slovenčina (SK)"),
+    0x1F: ("tr", "Türkçe (TR)"),
+    0x13: ("nl", "Nederlands (NL)"),
+    0x1D: ("sv", "Svenska (SV)"),
+    0x14: ("no", "Norsk (NO)"),
+    0x06: ("da", "Dansk (DA)"),
+    0x0B: ("fi", "Suomi (FI)"),
+    0x0E: ("hu", "Magyar (HU)"),
+    0x18: ("ro", "Română (RO)"),
+    0x08: ("el", "Ελληνικά (EL)"),
+    0x0D: ("he", "עברית (HE)"),
+    0x01: ("ar", "العربية (AR)"),
 }
+
+CYRILLIC_LANGS = {"ru", "uk", "be", "kk", "bg", "sr"}
+LATIN_LANGS = {"en", "de", "fr", "es", "it", "pt", "pl", "cs", "sk", "tr", "nl", "sv", "no", "da", "fi", "hu", "ro"}
 
 # Fallback RU <-> EN physical key mapping
 EN_CHARS = "`qwertyuiop[]asdfghjkl;'zxcvbnm,./~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?"
@@ -88,7 +104,7 @@ RU_CHARS = "ёйцукенгшщзхъфывапролджэячсмитьбю.�
 EN_TO_RU = str.maketrans(EN_CHARS, RU_CHARS)
 RU_TO_EN = str.maketrans(RU_CHARS, EN_CHARS)
 
-# Compact high-frequency bigrams & short words for multi-language auto-detection
+# Compact high-frequency short words for multi-language auto-detection
 LANG_COMMON_WORDS = {
     "ru": {
         "и", "в", "во", "не", "что", "он", "на", "я", "с", "со", "как", "а", "то", "все", "всё",
@@ -116,21 +132,88 @@ LANG_COMMON_WORDS = {
         "і", "в", "у", "не", "що", "на", "я", "з", "як", "та", "до", "це", "він", "вона", "вони",
         "але", "так", "ні", "привіт", "дякую", "добре", "зараз", "тут", "там", "де", "коли",
         "мене", "тебе", "його", "її", "ми", "ви", "буде", "був", "була", "можна", "треба", "дуже",
+        "тільки", "ще", "вже", "або", "якщо", "тому", "хто", "чому", "сьогодні", "завтра", "слово",
+    },
+    "be": {
+        "і", "ў", "у", "не", "што", "на", "я", "з", "як", "ды", "да", "гэта", "ён", "яна", "яны",
+        "але", "так", "не", "прывітанне", "дзякуй", "добра", "зараз", "тут", "там", "дзе", "калі",
+        "мяне", "цябе", "яго", "яе", "мы", "вы", "будзе", "быў", "была", "можна", "трэба", "вельмі",
+    },
+    "kk": {
+        "және", "мен", "сен", "ол", "біз", "сіз", "бұл", "сол", "үшін", "туралы", "бар", "жоқ",
+        "иә", "сәлем", "рахмет", "жақсы", "қазір", "мұнда", "онда", "қайда", "қашан", "неге",
+        "болады", "керек", "өте", "тек", "бүгін", "ертең", "күн", "уақыт", "жұмыс", "адам",
+    },
+    "bg": {
+        "и", "в", "на", "не", "че", "за", "с", "да", "се", "от", "по", "той", "тя", "те", "аз",
+        "ти", "ние", "вие", "това", "как", "но", "или", "ако", "още", "вече", "само", "много",
+        "здравей", "благодаря", "добре", "сега", "тук", "там", "къде", "кога", "защо", "може",
     },
     "de": {
         "der", "die", "das", "und", "in", "zu", "den", "von", "mit", "ist", "ich", "nicht", "ein",
         "eine", "auf", "für", "auch", "es", "an", "werden", "aus", "er", "hat", "dass", "sie", "hallo", "danke",
         "aber", "oder", "wie", "was", "wir", "ihr", "haben", "sein", "kann", "bitte", "gut", "sehr",
+        "über", "unter", "schon", "jetzt", "hier", "dort", "wenn", "weil", "mehr", "immer", "noch", "heute",
+        "morgen", "zeit", "arbeit", "machen", "gehen", "sehen", "wissen", "können", "müssen", "wollen",
     },
     "fr": {
         "le", "la", "les", "de", "des", "un", "une", "et", "est", "en", "que", "qui", "dans", "pour",
         "pas", "sur", "ce", "il", "elle", "nous", "vous", "avec", "tout", "mais", "bonjour", "merci",
         "oui", "non", "très", "bien", "aussi", "comme", "être", "avoir", "faire", "plus", "ici",
+        "où", "quand", "pourquoi", "comment", "cette", "sont", "été", "peut", "faut", "toujours",
+        "maintenant", "demain", "temps", "travail", "dire", "voir", "savoir", "vouloir", "sans",
     },
     "es": {
         "el", "la", "los", "las", "de", "del", "que", "y", "en", "un", "una", "es", "por", "con",
         "no", "para", "como", "pero", "más", "este", "hola", "gracias", "bien",
         "sí", "muy", "todo", "esta", "eso", "aqui", "aquí", "donde", "cuando", "porque", "bueno",
+        "también", "ahora", "hoy", "mañana", "tiempo", "trabajo", "hacer", "puede", "quiero", "tengo",
+        "estoy", "son", "hay", "sin", "sobre", "entre", "hasta", "desde", "siempre", "nunca",
+    },
+    "it": {
+        "il", "lo", "la", "i", "gli", "le", "di", "del", "che", "e", "in", "un", "una", "è", "per",
+        "con", "non", "su", "come", "ma", "più", "questo", "questa", "ciao", "grazie", "bene",
+        "sì", "molto", "tutto", "qui", "dove", "quando", "perché", "anche", "ora", "oggi", "domani",
+        "sono", "fare", "può", "essere", "avere", "sempre", "tempo", "lavoro", "senza", "dopo",
+    },
+    "pt": {
+        "o", "a", "os", "as", "de", "do", "da", "que", "e", "em", "um", "uma", "é", "por", "com",
+        "não", "para", "como", "mas", "mais", "este", "esta", "olá", "obrigado", "bem", "sim",
+        "muito", "tudo", "aqui", "onde", "quando", "porque", "também", "agora", "hoje", "amanhã",
+        "são", "fazer", "pode", "ter", "ser", "sempre", "tempo", "trabalho", "sem", "depois",
+    },
+    "pl": {
+        "i", "w", "na", "nie", "z", "do", "to", "że", "się", "o", "jest", "jak", "ale", "co", "za",
+        "od", "po", "czy", "tak", "cześć", "dzięki", "dobrze", "teraz", "tutaj", "tam", "gdzie",
+        "kiedy", "dlaczego", "bardzo", "tylko", "już", "jeszcze", "można", "trzeba", "będzie",
+        "wszystko", "dzisiaj", "jutro", "czas", "praca", "proszę", "dziękuję",
+    },
+    "cs": {
+        "a", "v", "na", "je", "se", "to", "že", "z", "do", "s", "o", "ne", "jak", "ale", "co",
+        "za", "od", "po", "pro", "ano", "ahoj", "děkuji", "dobře", "teď", "tady", "tam", "kde",
+        "kdy", "proč", "velmi", "jen", "už", "ještě", "může", "bude", "všechno", "dnes", "zítra",
+    },
+    "tr": {
+        "ve", "bir", "bu", "da", "de", "için", "ile", "ne", "var", "yok", "ama", "çok", "daha",
+        "en", "gibi", "kadar", "sonra", "önce", "ben", "sen", "biz", "siz", "merhaba", "teşekkürler",
+        "evet", "hayır", "iyi", "şimdi", "burada", "nerede", "nasıl", "neden", "her", "zaman",
+    },
+    "nl": {
+        "de", "het", "een", "en", "van", "in", "op", "is", "dat", "te", "voor", "met", "niet",
+        "zijn", "als", "maar", "ook", "aan", "om", "dan", "nog", "wel", "hallo", "bedankt", "goed",
+        "ja", "nee", "zeer", "hier", "daar", "waar", "wanneer", "waarom", "nu", "vandaag", "morgen",
+    },
+    "el": {
+        "και", "το", "να", "σε", "με", "για", "που", "είναι", "δεν", "από", "την", "του", "της",
+        "στο", "στη", "θα", "ότι", "αλλά", "ναι", "όχι", "γεια", "ευχαριστώ", "καλά", "τώρα", "εδώ",
+    },
+    "he": {
+        "של", "את", "לא", "על", "זה", "הוא", "היא", "אני", "אתה", "עם", "כי", "אם", "גם", "אבל",
+        "כן", "שלום", "תודה", "טוב", "עכשיו", "כאן", "איפה", "מתי", "למה", "מה", "מי", "כל",
+    },
+    "ar": {
+        "في", "من", "على", "إلى", "أن", "هذا", "هذه", "هو", "هي", "أنا", "مع", "عن", "لا", "نعم",
+        "مرحبا", "شكرا", "جيد", "الآن", "هنا", "أين", "متى", "لماذا", "ماذا", "كل", "لكن", "أو",
     },
 }
 
@@ -139,12 +222,28 @@ LANG_BIGRAMS = {
         "ст", "но", "то", "на", "ен", "ов", "ни", "ра", "во", "ко", "ро", "по", "пр", "ос", "не",
         "ер", "от", "ор", "ал", "та", "ет", "ел", "ре", "ол", "ан", "ли", "те", "ть", "го", "он",
         "ка", "ри", "ин", "од", "ла", "де", "ле", "ве", "ва", "ме", "ит", "об", "да", "за", "ло",
-        "ес", "ны", "ом", "ам", "им", "ем", "ил", "ся", "ак", "ат", "ут", "че", "при", "как", "что",
+        "ес", "ны", "ом", "ам", "им", "ем", "ил", "ся", "ак", "ат", "ут", "че",
     },
     "uk": {
         "на", "не", "ст", "но", "то", "ра", "во", "по", "пр", "ов", "ни", "ен", "ко", "ро", "та",
         "ти", "ли", "те", "го", "он", "ка", "ри", "ін", "од", "ла", "де", "ле", "ве", "ва", "ме",
         "що", "як", "це", "ві", "її", "дя", "до", "за", "ло", "ся", "ак", "ат", "ут", "че", "бі",
+        "ні", "ть", "ет", "ал", "ан", "ор", "ер", "ос", "ов", "іт", "їх", "єт",
+    },
+    "be": {
+        "на", "не", "ст", "но", "то", "ра", "во", "па", "пр", "аў", "ні", "ен", "ка", "ро", "та",
+        "ці", "лі", "го", "он", "ры", "ін", "ад", "ла", "дз", "ле", "ве", "ва", "ме", "шт", "як",
+        "гэ", "ён", "да", "за", "ло", "ся", "ак", "ат", "ут", "ча", "бы", "ўс", "ць",
+    },
+    "kk": {
+        "ар", "ан", "ал", "ен", "ер", "ел", "ын", "ып", "ды", "ді", "ты", "ті", "ла", "ле", "да",
+        "де", "та", "те", "ба", "бе", "қа", "ке", "са", "се", "жа", "же", "ма", "ме", "на", "не",
+        "ақ", "ек", "ол", "ор", "ау", "еу", "үш", "өз", "бір", "үс",
+    },
+    "bg": {
+        "на", "то", "ра", "ст", "та", "но", "ен", "ко", "пр", "по", "за", "не", "ов", "ни", "во",
+        "от", "ор", "ал", "ет", "ел", "ре", "ан", "ли", "те", "го", "он", "ка", "ри", "ин", "од",
+        "ла", "де", "ле", "ве", "ва", "ме", "ит", "да", "ло", "че", "съ", "къ", "бъ", "въ",
     },
     "en": {
         "th", "he", "in", "er", "an", "re", "on", "at", "en", "nd", "ti", "es", "or", "te", "of",
@@ -155,15 +254,82 @@ LANG_BIGRAMS = {
     "de": {
         "en", "er", "ch", "de", "ei", "nd", "te", "in", "ie", "ge", "es", "ne", "un", "st", "re",
         "he", "an", "be", "se", "au", "sc", "ht", "di", "ic", "da", "zu", "al", "el", "ng", "ss",
+        "it", "et", "le", "si", "ra", "ri", "li", "la", "ue", "ae", "oe", "ür", "ön", "än", "ß",
     },
     "fr": {
         "es", "le", "de", "en", "re", "nt", "on", "er", "te", "el", "an", "se", "et", "la", "ai",
         "it", "me", "ou", "em", "ie", "qu", "ne", "ur", "is", "ec", "ti", "eu", "ar", "co", "ce",
+        "tr", "pr", "pa", "po", "vo", "no", "av", "au", "in", "un", "ch", "ée", "és", "èr",
     },
     "es": {
         "de", "en", "es", "el", "la", "os", "ar", "ue", "ra", "er", "as", "on", "an", "re", "or",
         "ad", "al", "nt", "co", "se", "un", "in", "te", "do", "ta", "lo", "st", "ci", "io", "me",
+        "pa", "po", "pr", "tr", "qu", "ie", "ia", "ea", "ac", "ic", "ña", "ño", "ón", "ía",
     },
+    "it": {
+        "er", "re", "en", "on", "to", "ti", "di", "la", "in", "an", "co", "ch", "le", "el", "al",
+        "at", "ta", "ar", "ra", "st", "nt", "ne", "te", "de", "ri", "li", "no", "or", "si", "io",
+        "il", "pe", "pr", "tr", "un", "un", "ch", "gh", "gl", "gn", "qu", "tt", "ll", "ss",
+    },
+    "pt": {
+        "de", "os", "as", "es", "do", "da", "em", "ar", "er", "ra", "en", "re", "co", "nt", "te",
+        "to", "se", "al", "an", "or", "in", "is", "st", "ad", "ta", "na", "no", "pa", "po", "pr",
+        "qu", "ue", "ao", "ão", "õe", "nh", "lh", "ch", "ça", "ço",
+    },
+    "pl": {
+        "ie", "ni", "cz", "rz", "sz", "ch", "dz", "na", "po", "pr", "st", "wi", "ze", "en", "er",
+        "an", "ow", "al", "el", "ko", "ro", "to", "ta", "ne", "te", "si", "ci", "zi", "ji", "mi",
+        "li", "ra", "la", "wa", "za", "do", "od", "go", "mo", "ść", "ć",
+    },
+    "cs": {
+        "ni", "st", "po", "pr", "na", "en", "ov", "ne", "te", "le", "re", "an", "al", "el", "ko",
+        "ro", "to", "ta", "se", "je", "de", "ve", "va", "me", "ch", "ou", "ě", "ře", "še", "če",
+        "í", "á", "é", "ů",
+    },
+    "tr": {
+        "ar", "er", "an", "en", "in", "la", "le", "da", "de", "ka", "ke", "ta", "te", "ya", "ye",
+        "ir", "il", "el", "al", "ol", "ak", "ek", "ma", "me", "na", "ne", "sa", "se", "ba", "be",
+        "bi", "di", "ki", "li", "ni", "ri", "si", "ti", "ın", "ır", "ış", "iş",
+    },
+    "nl": {
+        "en", "er", "de", "an", "et", "ee", "ge", "in", "te", "aa", "he", "ie", "on", "el", "al",
+        "ij", "oe", "eu", "ui", "ou", "ch", "sc", "st", "nd", "ng", "re", "le", "ne", "be", "ve",
+    },
+    "el": {
+        "αι", "ει", "οι", "ου", "τα", "να", "το", "κα", "τη", "στ", "με", "πο", "πα", "αν", "εν",
+        "ον", "ιν", "αρ", "ερ", "ορ", "ια", "ιο", "ισ", "εσ", "ασ", "ος", "ης", "ων", "ης",
+    },
+    "he": {
+        "ים", "ות", "של", "את", "לא", "על", "הא", "לה", "מה", "שה", "ית", "אל", "אנ", "הי", "הו",
+        "כל", "בכ", "מכ", "לכ", "ני", "תי", "רי", "לי", "מי", "די", "בי",
+    },
+    "ar": {
+        "ال", "في", "من", "عل", "ان", "ين", "ون", "ات", "ية", "ها", "لا", "ما", "مع", "عن", "إل",
+        "لى", "كم", "هم", "نا", "يا", "را", "تا", "سا", "با", "كا",
+    },
+}
+
+# Unique diacritics / alphabet markers that strongly identify a specific language
+LANG_UNIQUE_CHARS = {
+    "de": set("äöüß"),
+    "fr": set("éèêëàâçùûôîœæ"),
+    "es": set("ñáéíóúü¿¡"),
+    "it": set("àèéìòóù"),
+    "pt": set("ãõçáéíóúâêôà"),
+    "pl": set("ąćęłńóśźż"),
+    "cs": set("áčďéěíňóřšťúůýž"),
+    "sk": set("áäčďéíĺľňóôŕšťúýž"),
+    "tr": set("çğıİöşü"),
+    "hu": set("áéíóöőúüű"),
+    "ro": set("ăâîșțşţ"),
+    "sv": set("åäö"),
+    "no": set("æøå"),
+    "da": set("æøå"),
+    "fi": set("äö"),
+    "uk": set("іїєґ"),
+    "be": set("ўі"),
+    "kk": set("әғқңөұүһі"),
+    "bg": set("ъ"),
 }
 
 # Impossible or extremely unlikely sequences in Russian (strong signal of English typed on RU layout)
@@ -177,6 +343,9 @@ RU_IMPOSSIBLE_BIGRAMS = {
 }
 
 EN_VOWELS = set("aeiouy")
+LATIN_VOWELS = set("aeiouyäöüáéíóúàèìòùâêîôûãõåøæęóąıěůőűă")
+CYR_VOWELS = set("аеёиоуыэюяіїєўәөұү")
+GREEK_VOWELS = set("αεηιουωάέήίόύώϊϋΐΰ")
 RU_VOWELS = set("аеёиоуыэюя")
 
 DEFAULT_EXCLUDED_APPS = [
@@ -279,14 +448,16 @@ def vk_to_char(vk: int, sc: int, shift: bool, caps: bool, hkl) -> str:
 def convert_text_between_hkls(text: str, src_hkl, dst_hkl) -> str:
     """
     Converts arbitrary text from src_hkl to dst_hkl using real Windows physical key mappings.
-    Works for ANY pair of installed Windows keyboard layouts (RU, EN, UK, DE, FR, ES, IT, etc.).
+    Translates via hardware scan code (MAPVK_VK_TO_VSC -> MAPVK_VSC_TO_VK_EX) so QWERTY <-> QWERTZ
+    (German/Czech), QWERTY <-> AZERTY (French), Latin <-> Cyrillic, and Greek/Hebrew/Arabic
+    all map the exact physical key.
     """
     if not text:
         return ""
     src_lang = hkl_to_lang_code(src_hkl)
     dst_lang = hkl_to_lang_code(dst_hkl)
 
-    # Fast exact path for RU <-> EN
+    # Fast exact path for standard RU <-> EN
     if src_lang == "en" and dst_lang == "ru":
         return text.translate(EN_TO_RU)
     if src_lang == "ru" and dst_lang == "en":
@@ -301,21 +472,59 @@ def convert_text_between_hkls(text: str, src_hkl, dst_hkl) -> str:
         if vk_res == -1:
             out.append(ch)
             continue
-        vk = vk_res & 0xFF
+        vk_src = vk_res & 0xFF
         shift_state = (vk_res >> 8) & 0xFF
         if shift_state & 0x06:  # Ctrl or AltGr combo — keep as is
             out.append(ch)
             continue
         shift = bool(shift_state & 0x01)
-        sc = user32.MapVirtualKeyExW(vk, 0, src_hkl)
-        mapped = vk_to_char(vk, sc, shift, False, dst_hkl)
+        sc = user32.MapVirtualKeyExW(vk_src, 0, src_hkl)  # MAPVK_VK_TO_VSC
+        vk_dst = user32.MapVirtualKeyExW(sc, 3, dst_hkl) if sc else 0  # MAPVK_VSC_TO_VK_EX
+        if not vk_dst:
+            vk_dst = vk_src
+        mapped = vk_to_char(vk_dst, sc, shift, False, dst_hkl)
         out.append(mapped if mapped else ch)
     return "".join(out)
+
+
+def _is_cyrillic_char(c: str) -> bool:
+    return ("\u0400" <= c <= "\u04FF")
+
+
+def _is_latin_char(c: str) -> bool:
+    return ("a" <= c <= "z") or ("\u00C0" <= c <= "\u024F")
+
+
+def _is_greek_char(c: str) -> bool:
+    return ("\u0370" <= c <= "\u03FF")
+
+
+def _is_hebrew_char(c: str) -> bool:
+    return ("\u0590" <= c <= "\u05FF")
+
+
+def _is_arabic_char(c: str) -> bool:
+    return ("\u0600" <= c <= "\u06FF")
+
+
+def _lang_script(lang: str) -> str:
+    if lang in CYRILLIC_LANGS:
+        return "cyrillic"
+    if lang in LATIN_LANGS:
+        return "latin"
+    if lang == "el":
+        return "greek"
+    if lang == "he":
+        return "hebrew"
+    if lang == "ar":
+        return "arabic"
+    return "other"
 
 
 def _score_word_in_lang(word: str, lang: str) -> float:
     """
     Heuristic score of how natural `word` looks in language `lang`.
+    Supports all Cyrillic, Latin (QWERTY/QWERTZ/AZERTY), Greek, Hebrew, and Arabic layouts.
     Higher = more likely valid word in `lang`.
     """
     if not word:
@@ -324,83 +533,124 @@ def _score_word_in_lang(word: str, lang: str) -> float:
     w = word.lower()
     score = 0.0
 
-    # Check punctuation embedded inside a word (e.g. "ghbdtn", "gj,tlf", "vj;tn", "ctqxfc", "tcnm")
-    # Letters mixed with , . ; ' [ ] ` is a huge penalty in Latin languages (actually RU letters!)
+    # Letters mixed with , . ; ' [ ] ` ~ { } : " < > is a strong signal of wrong layout
+    # (e.g. 'ghbdtn', 'vj;tn'->'может', 'ma;ana'->'mañana', 'f[r'->'für')
     has_alpha = any(c.isalpha() for c in w)
     punct_in_word = sum(1 for c in w if c in ",.;'[]`~{}:\"<>")
     if has_alpha and punct_in_word > 0:
-        # Punctuation inside letters is almost never a real word in EN/DE/FR/ES
         score -= 6.0 * punct_in_word
 
-    # Exact match in common dictionary
+    # Exact match in high-frequency common dictionary
     if w in LANG_COMMON_WORDS.get(lang, ()):
         score += 12.0
 
-    # Check alphabet match
-    if lang == "ru":
-        cyr = sum(1 for c in w if "а" <= c <= "я" or c == "ё")
+    # Unique language diacritics / native letters boost
+    uniq = LANG_UNIQUE_CHARS.get(lang)
+    if uniq:
+        uniq_hits = sum(1 for c in w if c in uniq)
+        if uniq_hits > 0:
+            score += min(4.0, 2.0 * uniq_hits)
+
+    script = _lang_script(lang)
+    bgs = LANG_BIGRAMS.get(lang, set())
+
+    if script == "cyrillic":
+        cyr = sum(1 for c in w if _is_cyrillic_char(c))
         if cyr == len(w):
             score += 2.0
         elif cyr == 0:
             score -= 8.0
 
-        # Impossible Russian starts
-        if len(w) >= 2 and w[0] in RU_IMPOSSIBLE_STARTS:
-            score -= 5.0
-        if len(w) >= 2 and w[0] == "й" and w[1] not in ("о", "е", "а"):
-            score -= 5.0
+        # Russian/Ukrainian/Belarusian impossible starts & bigrams
+        if lang in ("ru", "uk", "be"):
+            if len(w) >= 2 and w[0] in RU_IMPOSSIBLE_STARTS:
+                score -= 5.0
+            if len(w) >= 2 and w[0] == "й" and w[1] not in ("о", "е", "а"):
+                score -= 5.0
 
-        # Impossible Russian bigrams
         for i in range(len(w) - 1):
             bg = w[i:i + 2]
-            if bg in RU_IMPOSSIBLE_BIGRAMS:
+            if lang in ("ru", "uk", "be") and bg in RU_IMPOSSIBLE_BIGRAMS:
                 score -= 4.5
-            if bg in LANG_BIGRAMS["ru"]:
+            if bg in bgs:
                 score += 1.2
 
-        # Vowel check for Russian words of length >= 3
-        vowels = sum(1 for c in w if c in RU_VOWELS)
+        vowels = sum(1 for c in w if c in CYR_VOWELS)
         if len(w) >= 3 and vowels == 0:
             score -= 4.5
         elif len(w) >= 4:
-            # 4+ consonants in a row is rare in Russian
             cons_run = 0
             for c in w:
-                if c.isalpha() and c not in RU_VOWELS and c not in ("ь", "ъ"):
+                if _is_cyrillic_char(c) and c not in CYR_VOWELS and c not in ("ь", "ъ"):
                     cons_run += 1
                     if cons_run >= 5:
                         score -= 3.5
                 else:
                     cons_run = 0
 
-    elif lang == "en":
-        lat = sum(1 for c in w if "a" <= c <= "z")
+    elif script == "latin":
+        lat = sum(1 for c in w if _is_latin_char(c))
         if lat == len(w):
             score += 2.0
         elif lat == 0:
             score -= 8.0
 
+        # English words don't normally contain non-ASCII diacritics
+        if lang == "en" and any(not ("a" <= c <= "z") and c.isalpha() for c in w):
+            score -= 3.0
+
         for i in range(len(w) - 1):
-            bg = w[i:i + 2]
-            if bg in LANG_BIGRAMS["en"]:
+            if w[i:i + 2] in bgs:
                 score += 1.2
 
-        vowels = sum(1 for c in w if c in EN_VOWELS)
+        vowel_set = (LATIN_VOWELS | {"r", "l"}) if lang in ("cs", "sk") else (EN_VOWELS if lang == "en" else LATIN_VOWELS)
+        vowels = sum(1 for c in w if c in vowel_set)
         if len(w) >= 3 and vowels == 0:
             score -= 5.0
-        # 4+ consonants in a row in English (like "ghbdtn", "rfr", "xtkjdtr")
+
+        max_cons = 5 if lang in ("de", "pl", "cs", "sk", "nl") else 4
         cons_run = 0
         for c in w:
-            if "a" <= c <= "z" and c not in EN_VOWELS:
+            if _is_latin_char(c) and c not in vowel_set:
                 cons_run += 1
-                if cons_run >= 4:
+                if cons_run >= max_cons:
                     score -= 3.5
             else:
                 cons_run = 0
 
+    elif script == "greek":
+        gr = sum(1 for c in w if _is_greek_char(c))
+        if gr == len(w):
+            score += 2.0
+        elif gr == 0:
+            score -= 8.0
+        for i in range(len(w) - 1):
+            if w[i:i + 2] in bgs:
+                score += 1.2
+        if len(w) >= 3 and sum(1 for c in w if c in GREEK_VOWELS) == 0:
+            score -= 4.5
+
+    elif script == "hebrew":
+        he = sum(1 for c in w if _is_hebrew_char(c))
+        if he == len(w):
+            score += 2.0
+        elif he == 0:
+            score -= 8.0
+        for i in range(len(w) - 1):
+            if w[i:i + 2] in bgs:
+                score += 1.2
+
+    elif script == "arabic":
+        ar = sum(1 for c in w if _is_arabic_char(c))
+        if ar == len(w):
+            score += 2.0
+        elif ar == 0:
+            score -= 8.0
+        for i in range(len(w) - 1):
+            if w[i:i + 2] in bgs:
+                score += 1.2
+
     else:
-        # Generic Latin/Cyrillic scoring for other languages (uk, de, fr, es, etc.)
-        bgs = LANG_BIGRAMS.get(lang, set())
         for i in range(len(w) - 1):
             if w[i:i + 2] in bgs:
                 score += 1.1
@@ -543,9 +793,9 @@ def detect_live_prefix_conversion(prefix: str, current_hkl, installed_layouts, e
         if not cand or cand == prefix:
             continue
 
-        # Never live-switch into a candidate with impossible Russian starts/bigrams
+        # Never live-switch into a candidate with impossible Cyrillic starts/bigrams
         cand_lower = cand.lower()
-        if lang_code == "ru":
+        if lang_code in ("ru", "uk", "be"):
             if cand_lower[0] in RU_IMPOSSIBLE_STARTS:
                 continue
             if any(cand_lower[i:i + 2] in RU_IMPOSSIBLE_BIGRAMS for i in range(len(cand_lower) - 1)):
@@ -1239,10 +1489,10 @@ class LayoutSwitcher:
                 ch = vk_to_char(vk, sc, shift, caps, hkl)
 
                 if ch:
-                    # On Latin layouts (EN), ';', ':', ',', '.' are Russian letters (ж, Ж, б, ю)!
-                    # Keep them inside the word buffer so 'vj;tn' -> 'может', 'gj,tlf' -> 'победа', 'k.,k.' -> 'люблю'.
+                    # On Latin layouts (EN/DE/FR/ES...), ';', ':', ',', '.' can be letters in Cyrillic or accented layouts!
+                    # Keep them inside the word buffer so 'vj;tn' -> 'может', 'gj,tlf' -> 'победа', 'ma;ana' -> 'mañana'.
                     cur_lang = hkl_to_lang_code(hkl)
-                    is_trigger = (ch in {" ", "!", "?"}) or (ch in TRIGGER_CHARS and cur_lang in ("ru", "uk", "be"))
+                    is_trigger = (ch in {" ", "!", "?"}) or (ch in TRIGGER_CHARS and cur_lang in CYRILLIC_LANGS)
                     if is_trigger:
                         with self._lock:
                             buf_copy = list(self._buffer)
@@ -1597,20 +1847,22 @@ class LayoutSwitcher:
                 pass
             return
 
-        # Detect which layout best matches the selected text's script
+        # Detect which installed layout best matches the selected text's script
         cur_hkl = get_foreground_hkl() or layouts[0][0]
-        cyr_cnt = sum(1 for c in sel if "а" <= c.lower() <= "я" or c.lower() in ("ё", "і", "ї", "є", "ў"))
-        lat_cnt = sum(1 for c in sel if "a" <= c.lower() <= "z")
+        cur_script = _lang_script(hkl_to_lang_code(cur_hkl))
+        counts = {
+            "cyrillic": sum(1 for c in sel.lower() if _is_cyrillic_char(c)),
+            "latin": sum(1 for c in sel.lower() if _is_latin_char(c)),
+            "greek": sum(1 for c in sel.lower() if _is_greek_char(c)),
+            "hebrew": sum(1 for c in sel.lower() if _is_hebrew_char(c)),
+            "arabic": sum(1 for c in sel.lower() if _is_arabic_char(c)),
+        }
+        dom_script, dom_cnt = max(counts.items(), key=lambda kv: kv[1])
 
         src_hkl = cur_hkl
-        if cyr_cnt > lat_cnt:
+        if dom_cnt > 0 and cur_script != dom_script:
             for h, code, _ in layouts:
-                if code in ("ru", "uk", "be"):
-                    src_hkl = h
-                    break
-        elif lat_cnt > cyr_cnt:
-            for h, code, _ in layouts:
-                if code in ("en", "de", "fr", "es", "it"):
+                if _lang_script(code) == dom_script:
                     src_hkl = h
                     break
 
